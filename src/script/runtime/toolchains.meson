@@ -270,6 +270,63 @@ toolchain.register_linker(
     exe: 'lld',
 )
 
+func msvc_lib_to_native(name str) -> list[str]
+    return [name + '.lib']
+endfunc
+
+func msvc_include_arg_to_native(_opt str, path str) -> str
+    # msvc does not have a concept of system header dirs.
+    return f'/I@path@'
+endfunc
+
+# Port of meson's VisualStudioLikeCompiler.unix_args_to_native
+func msvc_unix_args_to_native(args list[str]) -> list[str]
+    result := []
+    prev := ''
+    foreach i : args
+        if prev != ''
+            i = msvc_include_arg_to_native(prev, i)
+            prev = ''
+        elif i in ['-mms-bitfields', '-pthread']
+            # -mms-bitfields is specific to MinGW-GCC
+            # -pthread is only valid for GCC
+            continue
+        elif i.startswith('-LIBPATH:')
+            i = '/LIBPATH:' + i.substring(9)
+        elif i.startswith('-L')
+            i = '/LIBPATH:' + i.substring(2)
+        elif i.startswith('-l')
+            # Translate GNU-style -lfoo library name to the import library
+            i = msvc_lib_to_native(i.substring(2))[0]
+        elif i.startswith('-iquote=') or i.startswith('-isystem=') or i.startswith('-idirafter=')
+            opt := i.split('=')[0]
+            i = msvc_include_arg_to_native(opt, i.substring(opt.length() + 1))
+        elif i in ['-iquote', '-isystem', '-idirafter']
+            prev = i
+            continue
+        elif i.startswith('-iquote')
+            i = msvc_include_arg_to_native('-iquote', i.substring(7))
+        elif i.startswith('-isystem')
+            i = msvc_include_arg_to_native('-isystem', i.substring(8))
+        elif i.startswith('-idirafter')
+            i = msvc_include_arg_to_native('-idirafter', i.substring(10))
+        elif i.startswith('/source-charset:') or i.startswith('/execution-charset:') or i == '/validate-charset-'
+            # cl.exe does not allow specifying both, so remove /utf-8 that we
+            # added automatically in the case the user overrides it manually.
+            idx := 0
+            foreach r : result
+                if r == '/utf-8'
+                    result.delete(idx)
+                    break
+                endif
+                idx += 1
+            endforeach
+        endif
+        result += i
+    endforeach
+    return result
+endfunc
+
 toolchain.register_linker(
     'link',
     exe: 'link',
@@ -293,10 +350,13 @@ toolchain.register_linker(
             return [f'/OUT:@output@', input]
         endfunc,
         'lib': func(_c compiler, s str) -> list[str]
-            return [s]
+            return msvc_lib_to_native(s)
         endfunc,
         'shared': ['/DLL'],
         'shared_module': ['/DLL'],
+        'to_native': func(_c compiler, args list[str]) -> list[str]
+            return msvc_unix_args_to_native(args)
+        endfunc,
         'version': ['/?'],
         'whole_archive': func(_c compiler, s str) -> list[str]
             return [f'/WHOLEARCHIVE:@s@']
@@ -309,7 +369,18 @@ toolchain.register_linker(
     inherit: 'link',
     exe: 'lld-link',
     handlers: {
-        'lib': toolchain.handler('linker', 'ld-posix', 'lib'),
+        'lib': func(c compiler, s str) -> list[str]
+            if c.get_argument_syntax() == 'msvc'
+                return msvc_lib_to_native(s)
+            endif
+            return toolchain.handler('linker', 'ld-posix', 'lib')(c, s)
+        endfunc,
+        'to_native': func(c compiler, args list[str]) -> list[str]
+            if c.get_argument_syntax() == 'msvc'
+                return msvc_unix_args_to_native(args)
+            endif
+            return args
+        endfunc,
         'check_ignored_option': func(c compiler, s str) -> bool
             return (
                 toolchain.handler('linker', 'link', 'check_ignored_option')(c, s)
