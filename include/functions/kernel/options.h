@@ -8,5 +8,7 @@
 
 #include "lang/func_lookup.h"
 
+bool rewrite_option_value(struct workspace *wk, const struct obj_option *o, const struct str *name, obj *res);
+
 FUNC_REGISTER(kernel_options);
 #endif

@@ -14,6 +14,7 @@
 #include "embedded.h"
 #include "error.h"
 #include "formats/ansi.h"
+#include "functions/kernel/options.h"
 #include "functions/modules/subprojects.h"
 #include "lang/analyze.h"
 #include "lang/object_iterators.h"
@@ -1409,6 +1410,70 @@ get_option_namingscheme(struct workspace *wk, const struct project *proj, obj ov
 	}
 }
 
+struct opt_buildtype_info
+get_option_buildtype_info(struct workspace *wk, const struct project *proj, obj overrides)
+{
+	struct opt_buildtype_info info = { 0 };
+
+	if (vm_enum(wk, enum opt_buildtype)) {
+		vm_enum_value_prefixed(wk, opt_buildtype, plain);
+		vm_enum_value_prefixed(wk, opt_buildtype, debug);
+		vm_enum_value_prefixed(wk, opt_buildtype, debugoptimized);
+		vm_enum_value_prefixed(wk, opt_buildtype, release);
+		vm_enum_value_prefixed(wk, opt_buildtype, minsize);
+		vm_enum_value_prefixed(wk, opt_buildtype, custom);
+	}
+
+	obj buildtype_opt, optimization_opt, debug_opt;
+	const struct obj_option *buildtype_o, *optimization_o, *debug_o;
+	if (!get_option_overridable(wk, proj, overrides, &STR("buildtype"), &buildtype_opt)) {
+		UNREACHABLE;
+	} else if (!get_option_overridable(wk, proj, overrides, &STR("optimization"), &optimization_opt)) {
+		UNREACHABLE;
+	} else if (!get_option_overridable(wk, proj, overrides, &STR("debug"), &debug_opt)) {
+		UNREACHABLE;
+	}
+
+	buildtype_o = get_obj_option(wk, buildtype_opt);
+	optimization_o = get_obj_option(wk, optimization_opt);
+	debug_o = get_obj_option(wk, debug_opt);
+
+	if (!vm_obj_to_enum(wk, 0, enum opt_buildtype, buildtype_o->val, &info.buildtype)) {
+		UNREACHABLE;
+	}
+
+	if (!vm_obj_to_enum(wk, 0, enum compiler_optimization_lvl, optimization_o->val, &info.opt)) {
+		UNREACHABLE;
+	}
+
+	info.debug = get_obj_bool(wk, debug_o->val);
+
+	static struct {
+		enum compiler_optimization_lvl opt;
+		bool debug;
+	} buildtype_to_opt_and_debug[] = {
+		[opt_buildtype_plain] = { compiler_optimization_lvl_plain, false },
+		[opt_buildtype_debug] = { compiler_optimization_lvl_0, true },
+		[opt_buildtype_debugoptimized] = { compiler_optimization_lvl_g, true },
+		[opt_buildtype_release] = { compiler_optimization_lvl_3, false },
+		[opt_buildtype_minsize] = { compiler_optimization_lvl_s, false },
+	};
+
+	if (buildtype_o->source > option_value_source_default
+		&& info.buildtype < ARRAY_LEN(buildtype_to_opt_and_debug)) {
+
+		if (optimization_o->source <= option_value_source_default) {
+			info.opt = buildtype_to_opt_and_debug[info.buildtype].opt;
+		}
+
+		if (debug_o->source <= option_value_source_default) {
+			info.debug = buildtype_to_opt_and_debug[info.buildtype].debug;
+		}
+	}
+
+	return info;
+}
+
 /* options loading */
 
 bool
@@ -1496,14 +1561,20 @@ is_option_filtered(struct workspace *wk, struct obj_option *opt, bool show_built
 	return false;
 }
 
-static enum iteration_result
-list_options_iter(struct workspace *wk, void *_ctx, obj key, obj val)
+static bool
+list_option(struct workspace *wk, struct list_options_ctx *ctx, obj key, obj val)
 {
-	struct list_options_ctx *ctx = _ctx;
 	struct obj_option *opt = get_obj_option(wk, val);
 
 	if (is_option_filtered(wk, opt, ctx->show_builtin, ctx->list_opts->only_modified)) {
-		return true;
+		return false;
+	}
+
+	{
+		obj new_val;
+		if (rewrite_option_value(wk, opt, get_str(wk, key), &new_val)) {
+			opt->val = new_val;
+		}
 	}
 
 	/* const char *option_type_names[] = { */
@@ -1671,11 +1742,61 @@ list_options_iter(struct workspace *wk, void *_ctx, obj key, obj val)
 	}
 
 	log_plain(log_info, "\n");
-	return ir_cont;
+	return true;
+}
+
+struct list_options_pair {
+	obj key;
+	obj option;
+};
+
+static int32_t
+list_options_pair_sort_func(const void *_a, const void *_b, void *_ctx)
+{
+	struct workspace *wk = _ctx;
+	const struct list_options_pair *a = _a, *b = _b;
+
+	struct obj_option *ao = get_obj_option(wk, a->option);
+	struct obj_option *bo = get_obj_option(wk, b->option);
+
+	if (ao->kind != bo->kind) {
+		return (int32_t)bo->kind - (int32_t)ao->kind;
+	}
+
+	const struct str *a_key = get_str(wk, a->key), *b_key = get_str(wk, b->key);
+	bool a_dot = str_contains(a_key, &STR(".")), b_dot = str_contains(b_key, &STR("."));
+	if (a_dot != b_dot) {
+		return (int32_t)a_dot - (int32_t)b_dot;
+	}
+
+	return str_cmp(a_key, b_key);
+}
+
+static void
+list_options_dict(struct workspace *wk, struct list_options_ctx *ctx, obj dict)
+{
+	workspace_scratch_begin(wk);
+
+	struct arr sorted = { 0 };
+	arr_init(wk->a_scratch, &sorted, 64, struct list_options_pair);
+
+	obj k, v;
+	obj_dict_for(wk, dict, k, v) {
+		arr_push(wk->a_scratch, &sorted, &(struct list_options_pair){ .key = k, .option = v });
+	}
+
+	arr_sort(&sorted, wk, list_options_pair_sort_func);
+
+	for (uint32_t i = 0; i < sorted.len; ++i) {
+		struct list_options_pair *pair = arr_get(&sorted, i);
+		list_option(wk, ctx, pair->key, pair->option);
+	}
+
+	workspace_scratch_end(wk);
 }
 
 static enum iteration_result
-list_options_for_subproject(struct workspace *wk, struct subprojects_common_ctx *ctx, const char *path)
+load_options_for_subproject(struct workspace *wk, struct subprojects_common_ctx *ctx, const char *path)
 {
 	TSTR(cwd);
 
@@ -1775,7 +1896,7 @@ list_options(struct workspace *wk, const struct list_options_opts *list_opts)
 			}
 			current_project(wk)->subprojects_dir = tstr_into_str(wk, &subprojects_dir);
 
-			subprojects_foreach(wk, 0, 0, list_options_for_subproject);
+			subprojects_foreach(wk, 0, 0, load_options_for_subproject);
 		}
 
 		if (list_opts->list_all) {
@@ -1832,7 +1953,7 @@ list_options(struct workspace *wk, const struct list_options_opts *list_opts)
 			}
 
 			if (non_builtin_count) {
-				obj_dict_foreach(wk, proj->opts, &ctx, list_options_iter);
+				list_options_dict(wk, &ctx, proj->opts);
 
 				if (!builtin_count) {
 					log_plain(log_info, "\n");
@@ -1842,7 +1963,7 @@ list_options(struct workspace *wk, const struct list_options_opts *list_opts)
 			if (builtin_count) {
 				ctx.show_builtin = true;
 				log_plain(log_info, "  builtin options:\n");
-				obj_dict_foreach(wk, proj->opts, &ctx, list_options_iter);
+				list_options_dict(wk, &ctx, proj->opts);
 				ctx.show_builtin = false;
 
 				log_plain(log_info, "\n");
@@ -1859,7 +1980,7 @@ list_options(struct workspace *wk, const struct list_options_opts *list_opts)
 	if (list_opts->list_all) {
 		ctx.show_builtin = true;
 		log_plain(log_info, "builtin global options:\n");
-		obj_dict_foreach(wk, wk->global_opts, &ctx, list_options_iter);
+		list_options_dict(wk, &ctx, wk->global_opts);
 	}
 
 	ret = true;
