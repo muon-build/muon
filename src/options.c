@@ -908,6 +908,7 @@ init_dynamic_compiler_options(struct workspace *wk, bool is_first)
 			struct obj_option *o = get_obj_option(wk, opt);
 			const char *option_prefix = machine == machine_kind_build ? option_group_build : "";
 			o->name = make_strf(wk, "%s%s", option_prefix, get_str(wk, o->name)->s);
+			o->kind = build_option_kind_language_option;
 			func_option_bind(wk, o->ip, o->name, opt, 0);
 
 			if (is_first) {
