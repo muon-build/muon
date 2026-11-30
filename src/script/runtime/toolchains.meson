@@ -647,7 +647,7 @@ toolchain.register_compiler(
             return ['-isystem', s1]
         endfunc,
         'optimization': func(_c compiler, lvl str) -> list[str]
-            if lvl == 'none'
+            if lvl == 'plain'
                 return []
             else
                 return ['-O' + lvl]
