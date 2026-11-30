@@ -223,7 +223,7 @@ FUNC_IMPL(kernel, option, 0, true)
 	return true;
 }
 
-static bool
+bool
 rewrite_option_value(struct workspace *wk, const struct obj_option *o, const struct str *name, obj *res)
 {
 	if (str_eql(name, &STR("b_sanitize"))) {
@@ -234,6 +234,14 @@ rewrite_option_value(struct workspace *wk, const struct obj_option *o, const str
 			obj_array_sort(wk, 0, o->val, obj_array_sort_by_str, &sorted);
 			obj_array_join(wk, false, sorted, make_str(wk, ","), res);
 		}
+		return true;
+	} else if (str_eql(name, &STR("optimization"))) {
+		struct opt_buildtype_info info = get_option_buildtype_info(wk, current_project(wk), 0);
+		*res = vm_enum_to_obj(wk, enum compiler_optimization_lvl, info.opt);
+		return true;
+	} else if (str_eql(name, &STR("debug"))) {
+		struct opt_buildtype_info info = get_option_buildtype_info(wk, current_project(wk), 0);
+		*res = make_obj_bool(wk, info.debug);
 		return true;
 	}
 

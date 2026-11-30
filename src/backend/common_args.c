@@ -46,70 +46,9 @@ ca_get_buildtype(struct workspace *wk,
 	const struct obj_build_target *tgt,
 	struct ca_buildtype *buildtype)
 {
-	uint32_t i;
-	buildtype->opt = 0;
-	buildtype->debug = false;
-
-	static struct {
-		const char *name;
-		enum compiler_optimization_lvl opt;
-		bool debug;
-	} tbl[] = { { "plain", compiler_optimization_lvl_none, false },
-		{ "debug", compiler_optimization_lvl_0, true },
-		{ "debugoptimized", compiler_optimization_lvl_g, true },
-		{ "release", compiler_optimization_lvl_3, false },
-		{ "minsize", compiler_optimization_lvl_s, false },
-		{ NULL } };
-
-	obj buildtype_opt_id, buildtype_val;
-	if (!get_option_overridable(wk, proj, tgt ? tgt->override_options : 0, &STR("buildtype"), &buildtype_opt_id)) {
-		UNREACHABLE;
-	}
-	struct obj_option *buildtype_opt = get_obj_option(wk, buildtype_opt_id);
-	buildtype_val = buildtype_opt->val;
-
-	const char *str = get_cstr(wk, buildtype_val);
-
-	bool use_custom = (strcmp(str, "custom") == 0) || (buildtype_opt->source <= option_value_source_default);
-
-	if (use_custom) {
-		obj optimization_id, debug_id;
-
-		ca_get_option_value_for_tgt(wk, proj, tgt, "optimization", &optimization_id);
-		ca_get_option_value_for_tgt(wk, proj, tgt, "debug", &debug_id);
-
-		const struct str *str = get_str(wk, optimization_id);
-		if (str_eql(str, &STR("plain"))) {
-			buildtype->opt = compiler_optimization_lvl_none;
-		} else if (str->len != 1) {
-			UNREACHABLE;
-		}
-
-		switch (*str->s) {
-		case '0':
-		case '1':
-		case '2':
-		case '3': buildtype->opt = compiler_optimization_lvl_0 + (*str->s - '0'); break;
-		case 'g': buildtype->opt = compiler_optimization_lvl_g; break;
-		case 's': buildtype->opt = compiler_optimization_lvl_s; break;
-		default: UNREACHABLE;
-		}
-
-		buildtype->debug = get_obj_bool(wk, debug_id);
-	} else {
-		for (i = 0; tbl[i].name; ++i) {
-			if (strcmp(str, tbl[i].name) == 0) {
-				buildtype->opt = tbl[i].opt;
-				buildtype->debug = tbl[i].debug;
-				break;
-			}
-		}
-
-		if (!tbl[i].name) {
-			LOG_E("invalid build type %s", str);
-			UNREACHABLE;
-		}
-	}
+	struct opt_buildtype_info buildtype_info = get_option_buildtype_info(wk, proj, tgt ? tgt->override_options : 0);
+	buildtype->opt = buildtype_info.opt;
+	buildtype->debug = buildtype_info.debug;
 }
 
 static void

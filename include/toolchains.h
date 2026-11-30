@@ -45,7 +45,7 @@ enum compiler_language {
 #undef TOOLCHAIN_ENUM
 
 #define FOREACH_COMPILER_OPTIMIZATION_LVL(_) \
-	_(none) \
+	_(plain) \
 	_(0) \
 	_(1) \
 	_(2) \

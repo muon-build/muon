@@ -97,6 +97,22 @@ enum opt_namingscheme {
 };
 enum opt_namingscheme get_option_namingscheme(struct workspace *wk, const struct project *proj, obj overrides);
 
+enum opt_buildtype {
+	opt_buildtype_plain,
+	opt_buildtype_debug,
+	opt_buildtype_debugoptimized,
+	opt_buildtype_release,
+	opt_buildtype_minsize,
+	opt_buildtype_custom,
+};
+
+struct opt_buildtype_info {
+	enum opt_buildtype buildtype;
+	enum compiler_optimization_lvl opt;
+	bool debug;
+};
+struct opt_buildtype_info get_option_buildtype_info(struct workspace *wk, const struct project *proj, obj overrides);
+
 bool options_load_from_option_info(struct workspace *wk);
 
 struct list_options_opts {
