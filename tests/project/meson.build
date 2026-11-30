@@ -14,6 +14,7 @@ tests = [
     ['muon/disabler', {}],
     ['muon/configure_file_cmake', {}],
     ['muon/pch_target', {}],
+    ['muon/unix_link_args', {}],
 
     # project tests imported from meson unit tests
     # TODO: move this to meson-tests
