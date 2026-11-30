@@ -508,6 +508,8 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 		kw_is_linkable,
 		kw_inherit_compile_args,
 		kw_snippets,
+		kw_get_option_compile_args,
+		kw_get_option_link_args,
 	};
 	struct args_kw akw[] = {
 		[kw_family] = { "family", complex_type_enum_get(wk, enum language_family) },
@@ -526,6 +528,8 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 		[kw_is_linkable] = { "is_linkable", tc_bool },
 		[kw_inherit_compile_args] = { "inherit_compile_args", COMPLEX_TYPE_PRESET(tc_cx_list_of_str) },
 		[kw_snippets] = { "snippets", COMPLEX_TYPE_PRESET(tc_cx_snippets), .desc = snippets_desc.buf },
+		[kw_get_option_compile_args] = { "get_option_compile_args", tc_closure },
+		[kw_get_option_link_args] = { "get_option_link_args", tc_closure },
 		0,
 	};
 
@@ -592,6 +596,19 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 		}
 	}
 
+	struct args_kw *args_handlers[] = { &akw[kw_get_option_compile_args], &akw[kw_get_option_link_args] };
+	for (uint32_t i = 0; i < ARRAY_LEN(args_handlers); ++i) {
+		struct args_kw *akw = args_handlers[i];
+		if (akw->set) {
+			const struct args_norm an[] = { { tc_compiler }, { tc_build_target }, { ARG_TYPE_NULL } };
+			const struct typecheck_closure_sig sig
+				= { .an = an, .return_type = complex_type_preset_get(wk, tc_cx_list_of_str) };
+			if (!typecheck_closure(wk, akw->node, akw->val, &sig, akw->key)) {
+				return false;
+			}
+		}
+	}
+
 	if (wk->vm.in_analyzer) {
 		return true;
 	}
@@ -603,6 +620,8 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 	lang->is_linkable = get_obj_bool_with_default(wk, akw[kw_is_linkable].val, false);
 	lang->inherit_compile_args = akw[kw_inherit_compile_args].val;
 	lang->snippets = akw[kw_snippets].val;
+	lang->get_option_compile_args = akw[kw_get_option_compile_args].val;
+	lang->get_option_link_args = akw[kw_get_option_link_args].val;
 
 	struct {
 		const struct args_kw *src;
