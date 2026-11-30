@@ -6,6 +6,7 @@
 
 #include "compat.h"
 
+#include "lang/vm.h"
 #include <string.h>
 
 #include "args.h"
@@ -15,6 +16,7 @@
 #include "functions/build_target.h"
 #include "lang/object.h"
 #include "lang/object_iterators.h"
+#include "lang/typecheck.h"
 #include "log.h"
 #include "machines.h"
 #include "options.h"
@@ -23,6 +25,24 @@
 #include "platform/path.h"
 #include "toolchains.h"
 #include "util.h"
+
+static bool
+ca_try_get_lang_option_value_for_tgt(struct workspace *wk,
+	const struct compiler_language lang,
+	const struct project *proj,
+	const struct obj_build_target *tgt,
+	const char *name,
+	obj *res)
+{
+	char opt_name[1024];
+	snprintf(opt_name,
+		sizeof(opt_name),
+		"%s_%s",
+		compiler_language_to_s(wk, lang),
+		name);
+	return try_get_option_value_for_machine_overridable(
+		wk, proj, tgt ? tgt->override_options : 0, opt_name, tgt ? tgt->machine : machine_kind_host, res);
+}
 
 static void
 ca_get_option_value_for_tgt(struct workspace *wk,
@@ -116,14 +136,10 @@ ca_get_std_args(struct workspace *wk,
 	const struct obj_build_target *tgt,
 	obj args_id)
 {
+	struct obj_compiler *compiler = get_obj_compiler(wk, comp);
 	obj std;
-
-	switch (get_obj_compiler(wk, comp)->lang) {
-	case compiler_language_objc:
-	case compiler_language_c: ca_get_option_value_for_tgt(wk, proj, tgt, "c_std", &std); break;
-	case compiler_language_objcpp:
-	case compiler_language_cpp: ca_get_option_value_for_tgt(wk, proj, tgt, "cpp_std", &std); break;
-	default: return;
+	if (!ca_try_get_lang_option_value_for_tgt(wk, compiler->lang, proj, tgt, "std", &std)) {
+		return;
 	}
 
 	const char *s, *next = get_cstr(wk, std);
@@ -160,23 +176,40 @@ ca_get_std_args(struct workspace *wk,
 	LOG_W("none of the requested stds are supported: '%s'", get_cstr(wk, std));
 }
 
+static void
+ca_get_language_option_args(struct workspace *wk, obj comp, obj tgt, obj handler, obj dest)
+{
+	if (!tgt) {
+		tgt = make_obj(wk, obj_build_target);
+	}
+
+	struct args_norm an[] = { { .val = comp }, { .val = tgt }, { ARG_TYPE_NULL } };
+	obj res;
+	if (!vm_eval_closure(wk, handler, an, 0, &res)) {
+		UNREACHABLE;
+	}
+	obj_array_extend(wk, dest, res);
+}
+
 void
 ca_get_option_compile_args(struct workspace *wk,
 	obj comp,
 	const struct project *proj,
-	const struct obj_build_target *tgt,
+	obj tgt,
 	obj args_id)
 {
+	struct obj_compiler *compiler = get_obj_compiler(wk, comp);
+	const struct obj_build_target *t = tgt ? get_obj_build_target(wk, tgt) : 0;
+
 	obj args;
-	switch (get_obj_compiler(wk, comp)->lang) {
-#define TOOLCHAIN_ENUM(lang) \
-	case compiler_language_##lang: ca_get_option_value_for_tgt(wk, proj, tgt, #lang "_args", &args); break;
-		FOREACH_COMPILER_EXPOSED_LANGUAGE(TOOLCHAIN_ENUM)
-#undef TOOLCHAIN_ENUM
-	default: return;
+	if (ca_try_get_lang_option_value_for_tgt(wk, compiler->lang, proj, t, "args", &args)) {
+		obj_array_extend(wk, args_id, args);
 	}
 
-	obj_array_extend(wk, args_id, args);
+	const struct language *l = toolchain_language_get(wk, compiler->lang);
+	if (l->get_option_compile_args) {
+		ca_get_language_option_args(wk, comp, tgt, l->get_option_compile_args, args_id);
+	}
 }
 
 static void
@@ -289,49 +322,33 @@ ca_setup_optional_b_args_compiler(struct workspace *wk,
 	}
 }
 
-static obj
-ca_get_base_compiler_args(struct workspace *wk,
+static void
+ca_get_base_compiler_lang_args(struct workspace *wk,
+	obj args,
+	obj comp,
 	const struct project *proj,
-	const struct obj_build_target *tgt,
-	enum compiler_language lang,
-	obj comp)
+	obj tgt,
+	struct compiler_language lang)
 {
-	// struct obj_compiler *comp = get_obj_compiler(wk, comp_id);
-	struct ca_buildtype buildtype;
-
-	ca_get_buildtype(wk, proj, tgt, &buildtype);
-
-	obj args;
-	args = make_obj(wk, obj_array);
-
-	obj_array_extend(wk, args, toolchain_compiler_always(wk, comp));
-
-	ca_get_std_args(wk, comp, proj, tgt, args);
-	ca_get_buildtype_args(wk, comp, &buildtype, args);
-	ca_get_warning_args(wk, comp, proj, tgt, args);
-	ca_get_werror_args(wk, comp, proj, tgt, args);
-
-	ca_setup_optional_b_args_compiler(wk, comp, proj, tgt, &buildtype, args);
-
+	const struct obj_build_target *t = get_obj_build_target(wk, tgt);
+	LO("ca_get_base_compiler_lang_args: %o %s\n", t->name, compiler_language_to_s(wk, lang));
 	{ /* option args (from option('x_args')) */
 		ca_get_option_compile_args(wk, comp, proj, tgt, args);
 	}
 
 	{ /* global args */
 		obj global_args;
-		if (obj_dict_geti(wk, wk->global_args[tgt->machine], lang, &global_args)) {
+		if (obj_dict_get_language(wk, wk->global_args[t->machine], lang, &global_args)) {
 			obj_array_extend(wk, args, global_args);
 		}
 	}
 
 	{ /* project args */
 		obj proj_args;
-		if (obj_dict_geti(wk, proj->args[tgt->machine], lang, &proj_args)) {
+		if (obj_dict_get_language(wk, proj->args[t->machine], lang, &proj_args)) {
 			obj_array_extend(wk, args, proj_args);
 		}
 	}
-
-	return args;
 }
 
 void
@@ -391,9 +408,27 @@ ca_setup_compiler_args_includes(struct workspace *wk, obj comp, obj include_dirs
 	};
 }
 
-static bool
-ca_prepare_target_args(struct workspace *wk, const struct project *proj, struct obj_build_target *tgt)
+static obj
+ca_get_compiler_for_tgt_lang(struct workspace *wk,
+	const struct project *proj,
+	const struct obj_build_target *tgt,
+	struct compiler_language lang)
 {
+	obj comp;
+	if (!obj_dict_get_language(wk, proj->toolchains[tgt->machine], lang, &comp)) {
+		LOG_E("no %s compiler defined for language %s",
+			machine_kind_to_s(tgt->machine),
+			compiler_language_to_s(wk, lang));
+		return 0;
+	}
+	return comp;
+}
+
+static bool
+ca_prepare_target_args(struct workspace *wk, const struct project *proj, obj t)
+{
+	struct obj_build_target *tgt = get_obj_build_target(wk, t);
+
 	assert(!tgt->processed_args);
 
 	tgt->processed_args = make_obj(wk, obj_dict);
@@ -406,19 +441,50 @@ ca_prepare_target_args(struct workspace *wk, const struct project *proj, struct 
 		tgt->dep_internal.include_directories = inc;
 	}
 
-	obj _lang, _n;
-	obj_dict_for(wk, tgt->required_compilers, _lang, _n) {
+	obj lang_id, _n;
+	obj_dict_for(wk, tgt->required_compilers, lang_id, _n) {
 		(void)_n;
-		enum compiler_language lang = _lang;
-		obj comp;
-		if (!obj_dict_geti(wk, proj->toolchains[tgt->machine], lang, &comp)) {
-			LOG_E("No %s compiler defined for language %s",
-				machine_kind_to_s(tgt->machine),
-				compiler_language_to_s(lang));
+		struct compiler_language lang = { lang_id };
+		obj comp = ca_get_compiler_for_tgt_lang(wk, proj, tgt, lang);
+		if (!comp) {
 			return false;
 		}
 
-		obj args = ca_get_base_compiler_args(wk, proj, tgt, lang, comp);
+		{ /* populate tgt->args with compile args */
+			if (tgt->dep_internal.compile_args) {
+				obj tgt_args;
+				if (obj_dict_get_language(wk, tgt->args, lang, &tgt_args)) {
+					obj_array_extend(wk, tgt_args, tgt->dep_internal.compile_args);
+				} else {
+					obj_dict_set_language(wk, tgt->args, lang, tgt->dep_internal.compile_args);
+				}
+			}
+		}
+
+		const struct language *l = toolchain_language_get(wk, lang);
+		if (l->inherit_compile_args) {
+			continue;
+		}
+
+		obj args;
+		{
+			struct ca_buildtype buildtype;
+
+			ca_get_buildtype(wk, proj, tgt, &buildtype);
+
+			args = make_obj(wk, obj_array);
+
+			obj_array_extend(wk, args, toolchain_compiler_always(wk, comp));
+
+			ca_get_std_args(wk, comp, proj, tgt, args);
+			ca_get_buildtype_args(wk, comp, &buildtype, args);
+			ca_get_warning_args(wk, comp, proj, tgt, args);
+			ca_get_werror_args(wk, comp, proj, tgt, args);
+
+			ca_setup_optional_b_args_compiler(wk, comp, proj, tgt, &buildtype, args);
+
+			ca_get_base_compiler_lang_args(wk, args, comp, proj, t, lang);
+		}
 
 		if (tgt->flags & build_tgt_flag_pic) {
 			obj_array_extend(wk, args, toolchain_compiler_pic(wk, comp));
@@ -438,7 +504,7 @@ ca_prepare_target_args(struct workspace *wk, const struct project *proj, struct 
 
 		{ /* project includes */
 			obj proj_incs;
-			if (obj_dict_geti(wk, proj->include_dirs[tgt->machine], lang, &proj_incs)) {
+			if (obj_dict_get_language(wk, proj->include_dirs[tgt->machine], lang, &proj_incs)) {
 				obj_array_extend(wk, tgt->dep_internal.include_directories, proj_incs);
 				obj_array_dedup(wk, tgt->dep_internal.include_directories, &dedupd);
 				tgt->dep_internal.include_directories = dedupd;
@@ -450,27 +516,16 @@ ca_prepare_target_args(struct workspace *wk, const struct project *proj, struct 
 		obj args_post;
 		args_post = make_obj(wk, obj_array);
 
-		{ /* compile args */
-			if (tgt->dep_internal.compile_args) {
-				obj tgt_args;
-				if (obj_dict_geti(wk, tgt->args, lang, &tgt_args)) {
-					obj_array_extend(wk, tgt_args, tgt->dep_internal.compile_args);
-				} else {
-					obj_dict_seti(wk, tgt->args, lang, tgt->dep_internal.compile_args);
-				}
-			}
-		}
-
 		{ /* target args */
 			obj tgt_args;
-			if (obj_dict_geti(wk, tgt->args, lang, &tgt_args) && get_obj_array(wk, tgt_args)->len) {
+			if (obj_dict_get_language(wk, tgt->args, lang, &tgt_args) && get_obj_array(wk, tgt_args)->len) {
 				obj_array_extend(wk, args_post, tgt_args);
 			}
 		}
 
 		if (tgt->pch) {
 			obj pch;
-			if (obj_dict_geti(wk, tgt->pch, lang, &pch)) {
+			if (obj_dict_get_language(wk, tgt->pch, lang, &pch)) {
 				if (get_obj_type(wk, pch) != obj_build_target) {
 					if (!tgt->processed_args_pch) {
 						tgt->processed_args_pch = make_obj(wk, obj_dict);
@@ -482,9 +537,11 @@ ca_prepare_target_args(struct workspace *wk, const struct project *proj, struct 
 					obj_array_extend(wk, args_dup, toolchain_compiler_emit_pch(wk, comp));
 					obj_array_extend(wk,
 						args_dup,
-						toolchain_compiler_force_language(
-							wk, comp, compiler_language_to_gcc_name(compiler_language_to_hdr(lang))));
-					obj_dict_seti(wk, tgt->processed_args_pch, lang, args_dup);
+						toolchain_compiler_force_language(wk,
+							comp,
+							compiler_language_to_s(wk,
+								toolchain_language_get(wk, lang)->header_language)));
+					obj_dict_set_language(wk, tgt->processed_args_pch, lang, args_dup);
 				}
 
 				TSTR(dest_path);
@@ -500,8 +557,51 @@ ca_prepare_target_args(struct workspace *wk, const struct project *proj, struct 
 		}
 		obj_array_extend(wk, args, args_post);
 
-		obj_dict_seti(wk, tgt->processed_args, lang, args);
+		obj_dict_set_language(wk, tgt->processed_args, lang, args);
 	}
+
+	obj_dict_for(wk, tgt->required_compilers, lang_id, _n) {
+		(void)_n;
+		struct compiler_language lang = { lang_id };
+		obj comp = ca_get_compiler_for_tgt_lang(wk, proj, tgt, lang);
+		if (!comp) {
+			return false;
+		}
+		const struct language *l = toolchain_language_get(wk, lang);
+		if (l->inherit_compile_args) {
+			obj args = 0;
+			obj inherit_name;
+			obj_array_for(wk, l->inherit_compile_args, inherit_name) {
+				struct compiler_language inherit;
+				if (!s_to_compiler_language(wk, get_str(wk, inherit_name), &inherit)) {
+					UNREACHABLE;
+				}
+
+				obj inherit_args;
+				if (obj_dict_get_language(wk, tgt->processed_args, inherit, &inherit_args)) {
+					obj_array_dup(wk, inherit_args, &args);
+					break;
+				}
+			}
+
+			if (!args) {
+				args = make_obj(wk, obj_array);
+			}
+
+			ca_get_base_compiler_lang_args(wk, args, comp, proj, t, lang);
+
+			{ /* target args */
+				obj tgt_args;
+				if (obj_dict_get_language(wk, tgt->args, lang, &tgt_args)
+					&& get_obj_array(wk, tgt_args)->len) {
+					obj_array_extend(wk, args, tgt_args);
+				}
+			}
+
+			obj_dict_set_language(wk, tgt->processed_args, lang, args);
+		}
+	}
+
 
 	return true;
 }
@@ -528,19 +628,21 @@ void
 ca_get_option_link_args(struct workspace *wk,
 	obj comp,
 	const struct project *proj,
-	const struct obj_build_target *tgt,
+	obj tgt,
 	obj args_id)
 {
+	struct obj_compiler *compiler = get_obj_compiler(wk, comp);
+	const struct obj_build_target *t = tgt ? get_obj_build_target(wk, tgt) : 0;
+
 	obj args;
-	switch (get_obj_compiler(wk, comp)->lang) {
-#define TOOLCHAIN_ENUM(lang) \
-	case compiler_language_##lang: ca_get_option_value_for_tgt(wk, proj, tgt, #lang "_link_args", &args); break;
-		FOREACH_COMPILER_EXPOSED_LANGUAGE(TOOLCHAIN_ENUM)
-#undef TOOLCHAIN_ENUM
-	default: return;
+	if (ca_try_get_lang_option_value_for_tgt(wk, compiler->lang, proj, t, "link_args", &args)) {
+		obj_array_extend(wk, args_id, args);
 	}
 
-	obj_array_extend(wk, args_id, args);
+	const struct language *l = toolchain_language_get(wk, compiler->lang);
+	if (l->get_option_link_args) {
+		ca_get_language_option_args(wk, comp, tgt, l->get_option_link_args, args_id);
+	}
 }
 
 static void
@@ -628,18 +730,18 @@ bool
 ca_prepare_target_linker_args(struct workspace *wk,
 	obj comp,
 	const struct project *proj,
-	struct obj_build_target *tgt,
+	obj t,
 	bool relativize)
 {
+	struct obj_build_target *tgt = get_obj_build_target(wk, t);
 	if (!comp) {
-		if (!obj_dict_geti(wk, proj->toolchains[tgt->machine], tgt->dep_internal.link_language, &comp)) {
-			LOG_E("no compiler defined for link language %s",
-				compiler_language_to_s(tgt->dep_internal.link_language));
+		comp = ca_get_compiler_for_tgt_lang(wk, proj, tgt, tgt->dep_internal.link_language);
+		if (!comp) {
 			return false;
 		}
 	}
 
-	const enum compiler_language lang = get_obj_compiler(wk, comp)->lang;
+	const struct compiler_language lang = get_obj_compiler(wk, comp)->lang;
 
 	if (relativize) {
 		ca_relativize_paths(wk, tgt->dep_internal.link_with, true, &tgt->dep_internal.link_with);
@@ -704,18 +806,18 @@ ca_prepare_target_linker_args(struct workspace *wk,
 		ca_setup_optional_b_args_linker(wk, comp, proj, tgt, tgt->dep_internal.link_args);
 
 		{ /* option args (from option('x_link_args')) */
-			ca_get_option_link_args(wk, comp, proj, tgt, tgt->dep_internal.link_args);
+			ca_get_option_link_args(wk, comp, proj, t, tgt->dep_internal.link_args);
 		}
 
 		/* global args */
 		obj global_args;
-		if (obj_dict_geti(wk, wk->global_link_args[tgt->machine], lang, &global_args)) {
+		if (obj_dict_get_language(wk, wk->global_link_args[tgt->machine], lang, &global_args)) {
 			obj_array_extend(wk, tgt->dep_internal.link_args, global_args);
 		}
 
 		/* project args */
 		obj proj_args;
-		if (obj_dict_geti(wk, proj->link_args[tgt->machine], lang, &proj_args)) {
+		if (obj_dict_get_language(wk, proj->link_args[tgt->machine], lang, &proj_args)) {
 			obj_array_extend(wk, tgt->dep_internal.link_args, proj_args);
 		}
 
@@ -754,7 +856,7 @@ ca_prepare_target_linker_args(struct workspace *wk,
 		if (proj) {
 			/* project link_with */
 			obj proj_link_with;
-			if (obj_dict_geti(wk, proj->link_with[tgt->machine], lang, &proj_link_with)) {
+			if (obj_dict_get_language(wk, proj->link_with[tgt->machine], lang, &proj_link_with)) {
 				obj_array_extend(wk, tgt->dep_internal.link_args, proj_link_with);
 			}
 		}
@@ -826,16 +928,17 @@ ca_prepare_all_targets(struct workspace *wk)
 			case obj_both_libs:
 				t = decay_both_libs(wk, t);
 				// fallthrough
-			case obj_build_target: tgt = get_obj_build_target(wk, t); break;
+			case obj_build_target: break;
 			default: continue;
 			}
 
+			tgt = get_obj_build_target(wk, t);
 			obj_array_push(wk, wk->backend_output_stack, tgt->name);
 			workspace_scratch_begin(wk);
-			if (!ca_prepare_target_args(wk, proj, tgt)) {
+			if (!ca_prepare_target_args(wk, proj, t)) {
 				return false;
 			}
-			if (!ca_prepare_target_linker_args(wk, 0, proj, tgt, true)) {
+			if (!ca_prepare_target_linker_args(wk, 0, proj, t, true)) {
 				return false;
 			}
 			workspace_scratch_end(wk);
