@@ -514,6 +514,7 @@ enum build_option_type {
 enum build_option_kind {
 	build_option_kind_default,
 	build_option_kind_prefixed_dir,
+	build_option_kind_language_option,
 };
 
 enum option_value_source {
