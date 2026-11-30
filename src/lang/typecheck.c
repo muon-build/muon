@@ -788,7 +788,6 @@ typecheck_closure(struct workspace *wk, uint32_t ip, obj v, const struct typeche
 
 	if (!typecheck_closure_return_type(wk, sig->return_type, fn->return_type)) {
 		// return type mistmatch
-		L("mismatch");
 		goto type_err;
 	}
 

@@ -137,11 +137,11 @@ compiler_check_impl(struct workspace *wk, struct compiler_check_opts *opts, obj 
 	case compiler_check_mode_run:
 	case compiler_check_mode_link:
 		obj_array_extend(wk, compiler_args, toolchain_linker_fuse_ld(wk, comp));
-		ca_get_option_link_args(wk, comp, current_project(wk), NULL, compiler_args);
+		ca_get_option_link_args(wk, comp, current_project(wk), 0, compiler_args);
 	/* fallthrough */
 	case compiler_check_mode_compile:
 	case compiler_check_mode_preprocess:
-		ca_get_option_compile_args(wk, compiler->lang, current_project(wk), NULL, compiler_args);
+		ca_get_option_compile_args(wk, comp, current_project(wk), 0, compiler_args);
 		break;
 	}
 
@@ -211,10 +211,11 @@ compiler_check_impl(struct workspace *wk, struct compiler_check_opts *opts, obj 
 			toolchain_compiler_linker_passthrough(wk, comp, toolchain_linker_fatal_warnings(wk, comp)));
 
 		if (have_dep) {
-			struct obj_build_target tgt = {
+			obj t = make_obj(wk, obj_build_target);
+			*get_obj_build_target(wk, t) = (struct obj_build_target){
 				.dep_internal = dep,
 			};
-			ca_prepare_target_linker_args(wk, comp, current_project(wk), &tgt, false);
+			ca_prepare_target_linker_args(wk, comp, current_project(wk), t, false);
 			obj_array_extend_nodup(wk, compiler_args, dep.link_args);
 		}
 	}
@@ -2037,7 +2038,7 @@ FUNC_IMPL(compiler, preprocess, tc_array, func_impl_flag_impure)
 
 	ca_get_std_args(wk, self, current_project(wk), NULL, base_cmd);
 
-	ca_get_option_compile_args(wk, comp->lang, current_project(wk), NULL, base_cmd);
+	ca_get_option_compile_args(wk, self, current_project(wk), 0, base_cmd);
 
 	bool have_dep = false;
 	struct build_dep dep = { 0 };
@@ -2233,6 +2234,30 @@ FUNC_IMPL(compiler, get_internal_linker_id, tc_string, func_impl_flag_impure)
 	return true;
 }
 
+FUNC_IMPL(compiler, handler, tc_closure, func_impl_flag_impure)
+{
+	struct args_norm an[]
+		= { { complex_type_enum_get(wk, enum toolchain_component) }, { tc_string }, ARG_TYPE_NULL };
+
+	if (!pop_args(wk, an, NULL)) {
+		return false;
+	}
+
+	enum toolchain_component component;
+	if (!vm_obj_to_enum(wk, an[0].node, enum toolchain_component, an[0].val, &component)) {
+		return false;
+	}
+
+	obj overrides = get_obj_compiler(wk, self)->overrides[component];
+	if (overrides && obj_dict_index(wk, overrides, an[1].val, res))
+	{
+		return true;
+	}
+
+	vm_error_at(wk, an[1].node, "unknown override %o", an[1].val);
+	return false;
+}
+
 FUNC_IMPL(compiler, get_internal_archiver_id, tc_string, func_impl_flag_impure)
 {
 	if (!pop_args(wk, NULL, NULL)) {
@@ -2352,12 +2377,13 @@ FUNC_REGISTER(compiler)
 
 	if (lang_mode == language_internal) {
 		FUNC_IMPL_REGISTER(compiler, configure);
+		FUNC_IMPL_REGISTER(compiler, get_internal_archiver_id);
 		FUNC_IMPL_REGISTER(compiler, get_internal_id);
 		FUNC_IMPL_REGISTER(compiler, get_internal_linker_id);
-		FUNC_IMPL_REGISTER(compiler, get_internal_archiver_id);
-		FUNC_IMPL_REGISTER(compiler, target_triple);
+		FUNC_IMPL_REGISTER(compiler, handler);
 		FUNC_IMPL_REGISTER(compiler, machine);
 		FUNC_IMPL_REGISTER(compiler, native);
+		FUNC_IMPL_REGISTER(compiler, target_triple);
 		FUNC_IMPL_REGISTER(compiler, version_raw);
 	}
 }

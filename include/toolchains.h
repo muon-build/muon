@@ -116,10 +116,13 @@ enum compiler_visibility_type {
 #define FOREACH_COMPILER_ARG(_)                                    \
 	_(always, compiler, TOOLCHAIN_PARAMS_0)                    \
 	_(argument_syntax, compiler, TOOLCHAIN_PARAMS_0)           \
+	_(asan_lundef_warning, compiler, TOOLCHAIN_PARAMS_0rb)     \
 	_(check_ignored_option, compiler, TOOLCHAIN_PARAMS_1srb)   \
 	_(color_output, compiler, TOOLCHAIN_PARAMS_1s)             \
 	_(compile_only, compiler, TOOLCHAIN_PARAMS_0)              \
 	_(coverage, compiler, TOOLCHAIN_PARAMS_0)                  \
+	_(cpp_exception_handling, compiler, TOOLCHAIN_PARAMS_1s)   \
+	_(cpp_disable_rtti, compiler, TOOLCHAIN_PARAMS_0)          \
 	_(crt, compiler, TOOLCHAIN_PARAMS_1s1b)                    \
 	_(debug, compiler, TOOLCHAIN_PARAMS_0)                     \
 	_(debugfile, compiler, TOOLCHAIN_PARAMS_1s)                \
@@ -130,9 +133,6 @@ enum compiler_visibility_type {
 	_(do_linker_passthrough, compiler, TOOLCHAIN_PARAMS_0rb)   \
 	_(dumpmachine, compiler, TOOLCHAIN_PARAMS_0)               \
 	_(emit_pch, compiler, TOOLCHAIN_PARAMS_0)                  \
-	_(lto_compile, compiler, TOOLCHAIN_PARAMS_1n)              \
-	_(lto_link, compiler, TOOLCHAIN_PARAMS_1n)                  \
-	_(lto_supported, compiler, TOOLCHAIN_PARAMS_0rb)            \
 	_(force_language, compiler, TOOLCHAIN_PARAMS_1s)           \
 	_(include, compiler, TOOLCHAIN_PARAMS_1s)                  \
 	_(include_dirafter, compiler, TOOLCHAIN_PARAMS_1s)         \
@@ -140,6 +140,9 @@ enum compiler_visibility_type {
 	_(include_system, compiler, TOOLCHAIN_PARAMS_1s)           \
 	_(linker_delimiter, compiler, TOOLCHAIN_PARAMS_0)          \
 	_(linker_passthrough, compiler, TOOLCHAIN_PARAMS_ns)       \
+	_(lto_compile, compiler, TOOLCHAIN_PARAMS_1n)              \
+	_(lto_link, compiler, TOOLCHAIN_PARAMS_1n)                 \
+	_(lto_supported, compiler, TOOLCHAIN_PARAMS_0rb)           \
 	_(object_ext, compiler, TOOLCHAIN_PARAMS_0)                \
 	_(optimization, compiler, TOOLCHAIN_PARAMS_1i)             \
 	_(output, compiler, TOOLCHAIN_PARAMS_1s)                   \
@@ -158,8 +161,7 @@ enum compiler_visibility_type {
 	_(warn_everything, compiler, TOOLCHAIN_PARAMS_0)           \
 	_(warning_lvl, compiler, TOOLCHAIN_PARAMS_1i)              \
 	_(werror, compiler, TOOLCHAIN_PARAMS_0)                    \
-	_(winvalid_pch, compiler, TOOLCHAIN_PARAMS_0)              \
-	_(asan_lundef_warning, compiler, TOOLCHAIN_PARAMS_0rb)
+	_(winvalid_pch, compiler, TOOLCHAIN_PARAMS_0)
 
 #define FOREACH_LINKER_ARG(_)                                  \
 	_(allow_shlib_undefined, linker, TOOLCHAIN_PARAMS_0)   \
@@ -167,6 +169,8 @@ enum compiler_visibility_type {
 	_(as_needed, linker, TOOLCHAIN_PARAMS_0)               \
 	_(check_ignored_option, linker, TOOLCHAIN_PARAMS_1srb) \
 	_(coverage, linker, TOOLCHAIN_PARAMS_0)                \
+	_(cpp_exception_handling, linker, TOOLCHAIN_PARAMS_1s) \
+	_(cpp_disable_rtti, linker, TOOLCHAIN_PARAMS_0)        \
 	_(debug, linker, TOOLCHAIN_PARAMS_0)                   \
 	_(def, linker, TOOLCHAIN_PARAMS_1s)                    \
 	_(end_group, linker, TOOLCHAIN_PARAMS_0)               \
@@ -213,6 +217,8 @@ struct language {
 	obj on_added;
 	obj inherit_compile_args;
 	obj snippets;
+	obj get_option_compile_args;
+	obj get_option_link_args;
 	enum language_family family;
 	const char *env_option_names[toolchain_component_count];
 };

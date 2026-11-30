@@ -345,6 +345,16 @@ toolchain.register_language(
     file_extensions: ['hh', 'hpp', 'hxx'],
 )
 
+func cpp_get_option_args(c compiler, t build_tgt) -> list[str]
+    args = []
+    args += c.handler('compiler', 'cpp_exception_handling')(c, t.get_option('cpp_eh'))
+    if not t.get_option('cpp_rtti')
+        args += c.handler('compiler', 'cpp_disable_rtti')(c)
+    endif
+    p(args)
+    return args
+endfunc
+
 toolchain.register_language(
     'cpp',
     family: 'c',
@@ -363,8 +373,8 @@ toolchain.register_language(
             type: 'combo',
             value: 'default',
             choices: ['none', 'default', 'a', 's', 'sc'],
-        ), # TODO
-        'rtti': toolchain.option(type: 'boolean', value: true), # TODO
+        ),
+        'rtti': toolchain.option(type: 'boolean', value: true),
         'thread_count': toolchain.option(type: 'integer', value: 4, min: 0), # TODO
         'winlibs': toolchain.option(type: 'array', value: []), # TODO
     },
@@ -373,6 +383,8 @@ toolchain.register_language(
         return 'cpp'
     endfunc,
     snippets: cpp_snippets,
+    get_option_compile_args: cpp_get_option_args,
+    get_option_link_args: cpp_get_option_args,
 )
 
 toolchain.register_language(

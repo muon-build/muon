@@ -1391,6 +1391,8 @@ toolchain_handler_info_init(struct workspace *wk)
 	doc(werror, compiler, .desc = "`-Werror`");
 	doc(winvalid_pch, compiler, .desc = "");
 	doc(asan_lundef_warning, compiler, .desc = "whether to warn if b_lundef is used alongside sanitizers");
+	doc(cpp_exception_handling, compiler, .desc = "flags controlling cpp exception handling");
+	doc(cpp_disable_rtti, compiler, .desc = "disable cpp rtti (-fno-rtti)");
 
 	// linker
 	doc(allow_shlib_undefined, linker, .desc = "Allow undefined symbols");
@@ -1425,6 +1427,8 @@ toolchain_handler_info_init(struct workspace *wk)
 	doc(start_group, linker, .desc = "`--start-group`");
 	doc(version, linker, .desc = "`-v`");
 	doc(whole_archive, linker, .desc = "`--whole-archive`");
+	doc(cpp_exception_handling, linker, .desc = "flags controlling cpp exception handling");
+	doc(cpp_disable_rtti, linker, .desc = "disable cpp rtti (-fno-rtti)");
 
 	// archiver
 	doc(always, archiver, .desc = "Arguments that are almost always passed, except in special cases such as detection.");

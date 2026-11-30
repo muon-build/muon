@@ -862,6 +862,12 @@ toolchain.register_compiler(
         'winvalid_pch': ['-Winvalid-pch'],
         'print_search_dirs': ['-print-search-dirs'],
         'dumpmachine': ['-dumpmachine'],
+        'cpp_exception_handling': func(_c compiler, _mode str) -> list[str]
+            return ['-fno-exceptions']
+        endfunc,
+        'cpp_disable_rtti': func(_c compiler) -> list[str]
+            return ['-fno-rtti']
+        endfunc,
     },
 )
 
