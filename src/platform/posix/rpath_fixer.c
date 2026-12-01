@@ -286,9 +286,7 @@ update_paths(struct workspace *wk,
 		}
 	}
 
-	if (!n) {
-		*cleared = true;
-	}
+	*cleared = n ? false : true;
 
 	if (filtered.len > src.len) {
 		LOG_E("final rpath '%.*s' too long", filtered.len, filtered.buf);
@@ -383,7 +381,7 @@ fix_rpaths(struct workspace *wk, const char *elf_path, obj add_rpaths, obj strip
 			continue;
 		}
 
-		bool cleared;
+		bool cleared = false;
 		if (!update_paths(wk, add_rpaths, strip_rpaths, f, &s_dynstr, &rpaths[i], &cleared)) {
 			goto ret;
 		}
