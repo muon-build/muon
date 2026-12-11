@@ -118,8 +118,6 @@ compiler_check(struct workspace *wk, struct compiler_check_opts *opts, const cha
 	obj compiler_args;
 	compiler_args = make_obj(wk, obj_array);
 
-	obj_array_extend(wk, compiler_args, compiler->cmd_arr[toolchain_component_compiler]);
-
 	obj_array_extend(wk, compiler_args, toolchain_compiler_always(wk, comp));
 
 	ca_get_std_args(wk, comp, current_project(wk), NULL, compiler_args);
@@ -227,6 +225,15 @@ compiler_check(struct workspace *wk, struct compiler_check_opts *opts, const cha
 
 	if (opts->mode == compiler_check_mode_link || opts->mode == compiler_check_mode_run) {
 		ca_link_args_to_native(wk, comp, &compiler_args);
+	} else {
+		compiler_args = toolchain_compiler_to_native(wk, comp, compiler_args);
+	}
+
+	{
+		obj cmd = make_obj(wk, obj_array);
+		obj_array_extend(wk, cmd, compiler->cmd_arr[toolchain_component_compiler]);
+		obj_array_extend(wk, cmd, compiler_args);
+		compiler_args = cmd;
 	}
 
 	bool ret = false;

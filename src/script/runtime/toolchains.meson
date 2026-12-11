@@ -1149,6 +1149,16 @@ toolchain.register_compiler(
         'object_ext': toolchain.handler('compiler', 'posix', 'object_ext'),
         'optimization': toolchain.handler('compiler', 'posix', 'optimization'),
         'output': toolchain.handler('compiler', 'posix', 'output'),
+        'to_native': func(_c compiler, args list[str]) -> list[str]
+            res := []
+            foreach arg : args
+                if arg in ['-pthread', '-mms-bitfields']
+                    continue
+                endif
+                res += arg
+            endforeach
+            return res
+        endfunc,
     },
 )
 
