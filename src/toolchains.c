@@ -1222,6 +1222,7 @@ toolchain_handler_info_init(struct workspace *wk)
 	doc(sanitize, compiler, .desc = "`-fsanitize`");
 	doc(set_std, compiler, .desc = "`-std`");
 	doc(std_unsupported, compiler, .desc = "Return true if the passed in std is unsupported by the current compiler.");
+	doc(to_native, compiler, .desc = "Convert arguments to compiler-specific native format.");
 	doc(version, compiler, .desc = "`--version`");
 	doc(visibility, compiler, .desc = "", .enum_arg = "enum compiler_visibility_type");
 	doc(warn_everything, compiler, .desc = "`-Weverything`");

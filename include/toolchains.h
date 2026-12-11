@@ -179,6 +179,7 @@ typedef bool ((*compiler_get_arg_func_1srb)(TOOLCHAIN_SIG_1srb));
 	_(sanitize, compiler, TOOLCHAIN_PARAMS_ns)                 \
 	_(set_std, compiler, TOOLCHAIN_PARAMS_1s)                  \
 	_(std_unsupported, compiler, TOOLCHAIN_PARAMS_1srb)        \
+	_(to_native, compiler, TOOLCHAIN_PARAMS_ns)                \
 	_(version, compiler, TOOLCHAIN_PARAMS_0)                   \
 	_(visibility, compiler, TOOLCHAIN_PARAMS_1i)               \
 	_(warn_everything, compiler, TOOLCHAIN_PARAMS_0)           \
