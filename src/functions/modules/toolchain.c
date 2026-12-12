@@ -461,6 +461,57 @@ FUNC_IMPL(module_toolchain, handler, tc_closure | tc_array, func_impl_flag_impur
 	return true;
 }
 
+static struct language *
+register_language(struct workspace *wk, struct args_norm *name)
+{
+	if (get_obj_type(wk, name->val) == obj_typeinfo) {
+		vm_error_at(wk, name->node, "registered ids must be static");
+		return 0;
+	}
+
+	const struct compiler_language lang_id = { wk->language_registry.languages.len };
+	struct language *lang = arr_grow_by(wk->a, &wk->language_registry.languages, 1);
+	lang->id = lang_id;
+	lang->name = *get_str(wk, name->val);
+	return lang;
+}
+
+FUNC_IMPL(module_toolchain, register_filetype, .desc = "Register a filetype")
+{
+	struct args_norm an[] = {
+		{ tc_string, .desc = "The id of this filetype" },
+		ARG_TYPE_NULL,
+	};
+	enum kwargs {
+		kw_family,
+		kw_file_extensions,
+		kw_is_header,
+		kw_is_linkable,
+	};
+	struct args_kw akw[] = {
+		[kw_family] = { "family", complex_type_enum_get(wk, enum language_family) },
+		[kw_file_extensions] = { "file_extensions", COMPLEX_TYPE_PRESET(tc_cx_list_of_str) },
+		[kw_is_header] = { "is_header", tc_bool },
+		[kw_is_linkable] = { "is_linkable", tc_bool },
+		0,
+	};
+
+	if (!pop_args(wk, an, akw)) {
+		return false;
+	}
+
+	struct language *lang;
+	if (!(lang = register_language(wk, &an[0]))) {
+		return false;
+	}
+
+	lang->is_header = get_obj_bool_with_default(wk, akw[kw_is_header].val, false);
+	lang->is_linkable = get_obj_bool_with_default(wk, akw[kw_is_linkable].val, false);
+	lang->exts = akw[kw_file_extensions].val;
+
+	return true;
+}
+
 struct module_toolchain_register_language_toolchain_options
 {
 	obj compiler, linker, archiver;
@@ -492,10 +543,11 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 	}
 
 	struct args_norm an[] = {
-		{ tc_string, .desc = "The name of this language" },
+		{ tc_string, .desc = "The id of this language" },
 		ARG_TYPE_NULL,
 	};
 	enum kwargs {
+		kw_compiles_to,
 		kw_family,
 		kw_file_extensions,
 		kw_toolchain_options,
@@ -512,6 +564,7 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 		kw_get_option_link_args,
 	};
 	struct args_kw akw[] = {
+		[kw_compiles_to] = { "compiles_to", tc_string, .required = true },
 		[kw_family] = { "family", complex_type_enum_get(wk, enum language_family) },
 		[kw_file_extensions] = { "file_extensions", COMPLEX_TYPE_PRESET(tc_cx_list_of_str) },
 		[kw_toolchain_options] = { "toolchain_options",
@@ -566,9 +619,10 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 		return false;
 	}
 
-	const struct compiler_language lang_id = { wk->language_registry.languages.len };
-	struct language *lang = arr_grow_by(wk->a, &wk->language_registry.languages, 1);
-	lang->name = *get_str(wk, an[0].val);
+	struct language *lang;
+	if (!(lang = register_language(wk, &an[0]))) {
+		return false;
+	}
 
 	if (akw[kw_options].set && get_obj_type(wk, akw[kw_options].val) != obj_typeinfo) {
 		obj k, v;
@@ -629,6 +683,7 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 	} related_langs[] = {
 		{ &akw[kw_link_language], &lang->link_language },
 		{ &akw[kw_header_language], &lang->header_language },
+		{ &akw[kw_compiles_to], &lang->compiles_to },
 	};
 
 	for (uint32_t i = 0; i < ARRAY_LEN(related_langs); ++i) {
@@ -659,7 +714,7 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 			lang->env_option_names[toolchain_component_linker] = get_cstr(wk, opts.linker);
 
 			if (!akw[kw_link_language].set) {
-				lang->link_language = lang_id;
+				lang->link_language = lang->id;
 			}
 		}
 		if (opts.archiver) {
@@ -687,6 +742,11 @@ FUNC_IMPL(module_toolchain, option, tc_option, .desc = "Create a toolchain optio
 FUNC_REGISTER(module_toolchain)
 {
 	if (lang_mode == language_internal) {
+		if (vm_enum(wk, enum language_family)) {
+			 vm_enum_value_prefixed(wk, language_family, c);
+			 vm_enum_value_prefixed(wk, language_family, unknown);
+		}
+
 		FUNC_IMPL_REGISTER(module_toolchain, create);
 		FUNC_IMPL_REGISTER(module_toolchain, parse_triple);
 		FUNC_IMPL_REGISTER(module_toolchain, register_compiler);
@@ -694,6 +754,7 @@ FUNC_REGISTER(module_toolchain)
 		FUNC_IMPL_REGISTER(module_toolchain, register_archiver);
 		FUNC_IMPL_REGISTER(module_toolchain, handler);
 		FUNC_IMPL_REGISTER(module_toolchain, register_language);
+		FUNC_IMPL_REGISTER(module_toolchain, register_filetype);
 		FUNC_IMPL_REGISTER(module_toolchain, option);
 	}
 }
