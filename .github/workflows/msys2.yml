@@ -19,7 +19,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - { sys: mingw32, cc: gcc, cxx: 'g++', args: '', runs-on: 'windows-latest' }
           - { sys: mingw64, cc: gcc, cxx: 'g++', args: '', runs-on: 'windows-latest' }
           - { sys: ucrt64, cc: gcc, cxx: 'g++', args: '', runs-on: 'windows-latest' }
           - { sys: clang64, cc: clang, cxx: 'clang++', args: '-Db_sanitize=address,undefined', runs-on: 'windows-latest' }
