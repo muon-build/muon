@@ -484,6 +484,7 @@ ca_prepare_target_args(struct workspace *wk, const struct project *proj, struct 
 						args_dup,
 						toolchain_compiler_force_language(
 							wk, comp, compiler_language_to_gcc_name(compiler_language_to_hdr(lang))));
+					args_dup = toolchain_compiler_to_native(wk, comp, args_dup);
 					obj_dict_seti(wk, tgt->processed_args_pch, lang, args_dup);
 				}
 
@@ -500,6 +501,7 @@ ca_prepare_target_args(struct workspace *wk, const struct project *proj, struct 
 		}
 		obj_array_extend(wk, args, args_post);
 
+		args = toolchain_compiler_to_native(wk, comp, args);
 		obj_dict_seti(wk, tgt->processed_args, lang, args);
 	}
 
@@ -609,6 +611,7 @@ ca_setup_optional_b_args_linker(struct workspace *wk,
 void
 ca_link_args_to_native(struct workspace *wk, obj comp, obj *args)
 {
+	*args = toolchain_compiler_to_native(wk, comp, *args);
 	*args = toolchain_linker_to_native(wk, comp, *args);
 }
 
