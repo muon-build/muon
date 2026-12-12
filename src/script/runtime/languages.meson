@@ -283,7 +283,13 @@ c_snippets = {
     endfunc,
 }
 
-toolchain.register_language(
+toolchain.register_filetype(
+    'c_object',
+    file_extensions: ['.o', '.obj'],
+    is_linkable: true,
+)
+
+toolchain.register_filetype(
     'c_header',
     family: 'c',
     is_header: true,
@@ -293,6 +299,7 @@ toolchain.register_language(
 toolchain.register_language(
     'c',
     family: 'c',
+    compiles_to: 'c_object',
     header_language: 'c_header',
     file_extensions: ['c'],
     toolchain_options: {
@@ -316,11 +323,10 @@ toolchain.register_language(
     snippets: c_snippets,
 )
 
-toolchain.register_language(
-    'object',
+toolchain.register_filetype(
+    'cpp_object',
+    file_extensions: ['.o', '.obj'],
     is_linkable: true,
-    file_extensions: ['o', 'obj'],
-    link_language: 'c',
 )
 
 cpp_snippets = c_snippets
@@ -338,7 +344,7 @@ cpp_snippets.has_header_symbol = func(header str, symbol str, prefix str:) -> li
     ]
 endfunc
 
-toolchain.register_language(
+toolchain.register_filetype(
     'cpp_header',
     family: 'c',
     is_header: true,
@@ -357,6 +363,7 @@ endfunc
 
 toolchain.register_language(
     'cpp',
+    compiles_to: 'cpp_object',
     family: 'c',
     header_language: 'cpp_header',
     toolchain_options: {
@@ -387,7 +394,7 @@ toolchain.register_language(
     get_option_link_args: cpp_get_option_args,
 )
 
-toolchain.register_language(
+toolchain.register_filetype(
     'objc_header',
     family: 'c',
     is_header: true,
@@ -395,6 +402,7 @@ toolchain.register_language(
 
 toolchain.register_language(
     'objc',
+    compiles_to: 'c_object',
     family: 'c',
     header_language: 'objc_header',
     toolchain_options: {
@@ -410,7 +418,7 @@ toolchain.register_language(
     link_language: 'c',
 )
 
-toolchain.register_language(
+toolchain.register_filetype(
     'objcpp_header',
     family: 'c',
     is_header: true,
@@ -418,6 +426,7 @@ toolchain.register_language(
 
 toolchain.register_language(
     'objcpp',
+    compiles_to: 'cpp_object',
     family: 'c',
     header_language: 'objcpp_header',
     toolchain_options: {
@@ -438,6 +447,7 @@ toolchain.register_language(
 
 toolchain.register_language(
     'assembly',
+    compiles_to: 'c_object',
     file_extensions: ['s', 'S'],
     link_language: 'c',
     inherit_compile_args: ['c', 'cpp'],
@@ -445,12 +455,14 @@ toolchain.register_language(
 
 toolchain.register_language(
     'llvm_ir',
+    compiles_to: 'c_object', # Is this correct?
     file_extensions: ['ll'],
     link_language: 'c',
 )
 
 toolchain.register_language(
     'nasm',
+    compiles_to: 'c_object', # Is this correct?
     toolchain_options: {
         'compiler': 'NASM',
         'linker': 'NASM_LD',
@@ -462,10 +474,12 @@ toolchain.register_language(
 
 toolchain.register_language(
     'masm',
+    compiles_to: 'c_object', # Is this correct?
 )
 
 toolchain.register_language(
     'rust',
+    compiles_to: 'c_object', # TODO: I know this is wrong
     options: {
         'std': toolchain.option(type: 'string', value: 'none'),
     },
@@ -474,6 +488,7 @@ toolchain.register_language(
 
 toolchain.register_language(
     'vala',
+    compiles_to: 'c',
     toolchain_options: {
         'compiler': 'VALAC',
         'linker': 'VALAC_LD',
@@ -484,4 +499,5 @@ toolchain.register_language(
 
 toolchain.register_language(
     'fortran',
+    compiles_to: 'c_object', # Is this correct?
 )

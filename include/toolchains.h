@@ -208,7 +208,9 @@ enum language_family {
 };
 
 struct language {
+	struct compiler_language id;
 	struct str name;
+	struct compiler_language compiles_to;
 	struct compiler_language link_language;
 	struct compiler_language header_language;
 	bool is_header;
