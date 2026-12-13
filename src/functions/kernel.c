@@ -675,7 +675,7 @@ find_program(struct workspace *wk, struct find_program_ctx *ctx, obj prog)
 		.buf = &buf,
 		.prog = str,
 	};
-	enum wrap_mode wrap_mode = get_option_wrap_mode(wk);
+	enum wrap_mode wrap_mode = current_project(wk) ? get_option_wrap_mode(wk) : wrap_mode_nofallback;
 
 	/* 0. Special case overrides, not skippable */
 	if (t == obj_string) {
