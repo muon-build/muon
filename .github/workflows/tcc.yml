@@ -48,7 +48,6 @@ jobs:
 
   tcc-ubuntu-arm:
     runs-on: ubuntu-24.04-arm
-    environment: master
     steps:
     - uses: actions/checkout@master
       with:
@@ -70,7 +69,6 @@ jobs:
 
   tcc-ubuntu-x86_64:
     runs-on: ubuntu-latest
-    environment: master
     steps:
     - uses: actions/checkout@master
       with:

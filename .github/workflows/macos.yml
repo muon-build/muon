@@ -18,7 +18,6 @@ permissions:
 jobs:
   macos:
     runs-on: macos-latest
-    environment: master
     steps:
     - uses: actions/checkout@v3
     - name: deploy gate

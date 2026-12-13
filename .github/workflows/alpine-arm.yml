@@ -18,7 +18,6 @@ permissions:
 jobs:
   alpine-arm:
     runs-on: ubuntu-24.04-arm
-    environment: master
     steps:
     - uses: actions/checkout@v3
     - name: build
