@@ -6,7 +6,6 @@
 
 #include "compat.h"
 
-#include "lang/object.h"
 #include <string.h>
 
 #include "args.h"
@@ -676,7 +675,7 @@ find_program(struct workspace *wk, struct find_program_ctx *ctx, obj prog)
 		.buf = &buf,
 		.prog = str,
 	};
-	enum wrap_mode wrap_mode = 0;
+	enum wrap_mode wrap_mode = get_option_wrap_mode(wk);
 
 	/* 0. Special case overrides, not skippable */
 	if (t == obj_string) {
@@ -721,25 +720,28 @@ find_program(struct workspace *wk, struct find_program_ctx *ctx, obj prog)
 	}
 
 	/* 1. Program overrides set via meson.override_find_program() */
-	if (t == obj_string) {
-		if (!find_program_check_override(wk, ctx, prog)) {
-			return false;
-		}
+	if (!ctx->dont_check_overrides) {
+		if (t == obj_string) {
+			if (!find_program_check_override(wk, ctx, prog)) {
+				return false;
+			}
 
-		if (ctx->found) {
-			return true;
+			if (ctx->found) {
+				return true;
+			}
 		}
 	}
 
 	/* 2. [provide] sections in subproject wrap files, if wrap_mode is set to forcefallback */
-	wrap_mode = get_option_wrap_mode(wk);
-	if (t == obj_string && wrap_mode == wrap_mode_forcefallback) {
-		if (!find_program_check_fallback(wk, ctx, prog)) {
-			return false;
-		}
+	if (!ctx->dont_check_overrides && current_project(wk)) {
+		if (t == obj_string && wrap_mode == wrap_mode_forcefallback) {
+			if (!find_program_check_fallback(wk, ctx, prog)) {
+				return false;
+			}
 
-		if (ctx->found) {
-			return true;
+			if (ctx->found) {
+				return true;
+			}
 		}
 	}
 
@@ -758,10 +760,12 @@ find_program_step_4:
 
 	/* 5. Project's source tree relative to the current subdir */
 	/*       If you use the return value of configure_file(), the current subdir inside the build tree is used instead */
-	path_join(wk, &buf, workspace_cwd(wk), str);
-	if (fs_file_exists(buf.buf)) {
-		path = buf.buf;
-		goto found;
+	if (current_project(wk)) {
+		path_join(wk, &buf, workspace_cwd(wk), str);
+		if (fs_file_exists(buf.buf)) {
+			path = buf.buf;
+			goto found;
+		}
 	}
 
 	/* 6. PATH environment variable, and program specific environment variables */
@@ -801,19 +805,21 @@ find_program_step_4:
 	}
 
 	/* 7. [provide] sections in subproject wrap files, if wrap_mode is set to anything other than nofallback */
-	if (t == obj_string && wrap_mode != wrap_mode_nofallback && ctx->requirement == requirement_required) {
-		if (!find_program_check_fallback(wk, ctx, prog)) {
-			return false;
-		}
+	if (!ctx->dont_check_overrides && current_project(wk)) {
+		if (t == obj_string && wrap_mode != wrap_mode_nofallback && ctx->requirement == requirement_required) {
+			if (!find_program_check_fallback(wk, ctx, prog)) {
+				return false;
+			}
 
-		if (ctx->found) {
-			return true;
+			if (ctx->found) {
+				return true;
+			}
 		}
 	}
 
 find_program_step_8:
 	/* 8. Special cases, only if the binary was not found by regular means */
-	if (t == obj_string) {
+	if (!ctx->dont_check_overrides && t == obj_string) {
 		if (have_samurai && (strcmp(str, "ninja") == 0 || strcmp(str, "samu") == 0)) {
 			obj ver = make_strf(wk, "%d.%d.0", samu_ninjamajor, samu_ninjaminor);
 			if (!find_program_check_version(wk, ctx, ver)) {

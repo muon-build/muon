@@ -16,6 +16,7 @@ struct find_program_ctx {
 	enum requirement_type requirement;
 	enum machine_kind machine;
 	bool found;
+	bool dont_check_overrides;
 };
 
 bool find_program(struct workspace *wk, struct find_program_ctx *ctx, obj prog);

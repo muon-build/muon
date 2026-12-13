@@ -20,6 +20,7 @@
 #include "lang/func_lookup.h"
 #include "lang/object_iterators.h"
 #include "lang/typecheck.h"
+#include "lang/types.h"
 #include "options.h"
 #include "platform/assert.h"
 #include "platform/path.h"
@@ -300,6 +301,24 @@ FUNC_IMPL(meson, override_dependency, 0, func_impl_flag_impure)
 	return true;
 }
 
+static bool
+check_no_previous_override_find_program(struct workspace *wk, enum machine_kind machine, obj name, uint32_t err_node)
+{
+	obj loc;
+	if (obj_dict_index(wk, wk->find_program_override_locations[machine], name, &loc)) {
+		vm_error_at(wk,
+			err_node,
+			"the program %o has already been overridden for the %s machine",
+			name,
+			machine_kind_to_s(machine));
+
+		vm_diagnostic(wk, loc, log_note, 0, "previous override here");
+
+		return false;
+	}
+	return true;
+}
+
 FUNC_IMPL(meson, override_find_program, 0, func_impl_flag_impure)
 {
 	struct args_norm an[] = { { obj_string }, { COMPLEX_TYPE_PRESET(tc_cx_override_find_program) }, ARG_TYPE_NULL };
@@ -317,6 +336,15 @@ FUNC_IMPL(meson, override_find_program, 0, func_impl_flag_impure)
 
 	enum machine_kind machine = coerce_machine_kind(wk, &akw[kw_native]);
 
+	if (!check_no_previous_override_find_program(wk, machine, an[0].val, an[0].node)) {
+		return false;
+	}
+	if (!akw[kw_native].set) {
+		if (!check_no_previous_override_find_program(wk, machine_kind_build, an[0].val, an[0].node)) {
+			return false;
+		}
+	}
+
 	obj override;
 	enum obj_type t = get_obj_type(wk, an[1].val);
 	if (t == obj_external_program || t == obj_python_installation) {
@@ -329,21 +357,55 @@ FUNC_IMPL(meson, override_find_program, 0, func_impl_flag_impure)
 		struct project *proj = current_project(wk);
 		ep->ver = (proj && !proj->cfg.no_version) ? proj->cfg.version : make_str(wk, "unknown");
 
+		obj cmd_array = 0;
+
 		switch (t) {
-		case obj_array: ep->impl.cmd_array = an[1].val; break;
+		case obj_array: cmd_array = an[1].val; break;
 		case obj_build_target:
 		case obj_custom_target: ep->impl.build_target = an[1].val; break;
 		case obj_file:
-			ep->impl.cmd_array = make_obj(wk, obj_array);
-			obj_array_push(wk, ep->impl.cmd_array, *get_obj_file(wk, an[1].val));
+			cmd_array = make_obj(wk, obj_array);
+			obj_array_push(wk, cmd_array, *get_obj_file(wk, an[1].val));
 			break;
 		default: UNREACHABLE;
+		}
+
+		if (cmd_array) {
+			uint32_t len = get_obj_array(wk, cmd_array)->len;
+			if (!len) {
+				vm_error_at(wk, an[1].node, "command array must not be empty");
+				return false;
+			}
+
+			obj argv0 = obj_array_get_head(wk, cmd_array);
+			obj found_prog;
+			struct find_program_ctx find_program_ctx = {
+				.node = an[1].node,
+				.res = &found_prog,
+				.requirement = requirement_required,
+				.machine = machine,
+				.dont_check_overrides = true,
+			};
+
+			if (!find_program(wk, &find_program_ctx, argv0)) {
+				return false;
+			} else if (!find_program_ctx.found) {
+				vm_error_at(wk, an[1].node, "%o not found", argv0);
+				return false;
+			}
+
+			obj cmd_array_tail = obj_array_slice(wk, cmd_array, 1, len);
+			obj found_cmd_array = obj_external_program_cmd_array(wk, get_obj_external_program(wk, found_prog), 0);
+			obj_array_dup(wk, found_cmd_array, &ep->impl.cmd_array);
+			obj_array_extend(wk, ep->impl.cmd_array, cmd_array_tail);
 		}
 	}
 
 	obj_dict_set(wk, wk->find_program_overrides[machine], an[0].val, override);
+	obj_dict_set(wk, wk->find_program_override_locations[machine], an[0].val, an[0].node);
 	if (!akw[kw_native].set) {
 		obj_dict_set(wk, wk->find_program_overrides[machine_kind_build], an[0].val, override);
+		obj_dict_set(wk, wk->find_program_override_locations[machine_kind_build], an[0].val, an[0].node);
 	}
 	return true;
 }
