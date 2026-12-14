@@ -21,6 +21,10 @@ obj_external_program_cmd_array(struct workspace *wk,
 	struct obj_external_program *ep,
 	enum obj_external_program_cmd_array_flag flags)
 {
+	if (!ep->found) {
+		return 0;
+	}
+
 	if (ep->impl.build_target) {
 		switch (get_obj_type(wk, ep->impl.build_target)) {
 		case obj_build_target: {
