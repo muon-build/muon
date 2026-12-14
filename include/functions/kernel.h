@@ -13,6 +13,7 @@ struct find_program_ctx {
 	uint32_t node;
 	obj version, version_argument;
 	obj dirs;
+	obj not_found_explanation;
 	enum requirement_type requirement;
 	enum machine_kind machine;
 	bool found;

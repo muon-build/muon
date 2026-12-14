@@ -855,7 +855,34 @@ found: {
 					return false;
 				}
 
-				obj_array_push(wk, cmd_array, make_str(wk, new_argv0));
+				obj new_argv0_str = make_str(wk, new_argv0);
+				// This can happen if the shebang is #!/usr/bin/env python3 and
+				// /usr/bin/env gets stripped (e.g. on windows).
+				bool resolve_interpreter = !path_is_absolute(new_argv0);
+
+				if (resolve_interpreter) {
+					obj found_interpreter;
+					struct find_program_ctx interpreter_ctx = {
+						.res = &found_interpreter,
+						.requirement = ctx->requirement,
+						.machine = ctx->machine,
+					};
+					if (!find_program(wk, &interpreter_ctx, new_argv0_str)) {
+						return false;
+					} else if (!interpreter_ctx.found) {
+						ctx->not_found_explanation = make_strf(
+							wk, "interpreter '%s' for '%s' not found", new_argv0, path);
+						return false;
+					}
+
+					obj_array_extend(wk,
+						cmd_array,
+						obj_external_program_cmd_array(
+							wk, get_obj_external_program(wk, found_interpreter), 0));
+				} else {
+					obj_array_push(wk, cmd_array, new_argv0_str);
+				}
+
 				if (new_argv1) {
 					obj_array_push(wk, cmd_array, make_str(wk, new_argv1));
 				}
@@ -954,7 +981,11 @@ FUNC_IMPL(kernel, find_program, tc_external_program, func_impl_flag_impure)
 
 	if (!ctx.found) {
 		if (requirement == requirement_required) {
-			vm_error_at(wk, an[0].node, "program not found");
+			if (ctx.not_found_explanation) {
+				vm_error_at(wk, an[0].node, "program not found: %#o", ctx.not_found_explanation);
+			} else {
+				vm_error_at(wk, an[0].node, "program not found");
+			}
 			return false;
 		}
 
