@@ -2057,9 +2057,11 @@ obj_to_s_opts(struct workspace *wk, obj o, struct tstr *sb, struct obj_to_s_opts
 		struct obj_external_program *prog = get_obj_external_program(wk, o);
 		tstr_pushf(wk, sb, "<%s found: %s", obj_type_to_s(t), prog->found ? "true" : "false");
 
-		obj cmd_arr = obj_external_program_cmd_array(wk, prog, 0);
-		tstr_pushs(wk, sb, ", cmd_array: ");
-		obj_to_s_opts(wk, cmd_arr, sb, opts);
+		if (prog->found) {
+			obj cmd_arr = obj_external_program_cmd_array(wk, prog, 0);
+			tstr_pushs(wk, sb, ", cmd_array: ");
+			obj_to_s_opts(wk, cmd_arr, sb, opts);
+		}
 
 		tstr_pushs(wk, sb, ">");
 		break;
