@@ -435,6 +435,9 @@ substitute_config(struct workspace *wk,
 	}
 
 	if (file_exists_with_content(wk, output_path, out2.buf, out2.len)) {
+		if (!fs_copy_metadata(input_path, output_path)) {
+			ret = false;
+		}
 		goto cleanup;
 	}
 
