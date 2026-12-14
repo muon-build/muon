@@ -378,10 +378,10 @@ get_dependency_pkgconfig(struct workspace *wk, struct dep_lookup_ctx *ctx, bool 
 	dep->type = dependency_type_pkgconf;
 
 	struct build_dep_raw raw = {
-		.link_with = info.link_with,
 		.link_with_not_found = info.link_with_raw,
 		.compile_args = info.compile_args,
 		.link_args = info.link_args,
+		.deps = info.dependencies,
 	};
 
 	if (!dependency_create(wk, &raw, &dep->dep, 0)) {
@@ -668,7 +668,8 @@ get_dependency_system(struct workspace *wk, struct dep_lookup_ctx *ctx, bool *fo
 	*found = true;
 
 	*ctx->res = make_obj(wk, obj_dependency);
-	find_library_result_to_dependency(wk, find_result, compiler, *ctx->res);
+	struct obj_compiler *comp = get_obj_compiler(wk, compiler);
+	find_library_result_to_dependency(wk, find_result, comp->machine, comp->lang, *ctx->res);
 	return true;
 }
 

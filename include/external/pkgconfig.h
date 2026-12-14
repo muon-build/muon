@@ -12,7 +12,7 @@
 
 struct pkgconfig_info {
 	char version[MAX_VERSION_LEN + 1];
-	obj link_with, link_with_raw, link_args, compile_args;
+	obj dependencies, link_with_raw, link_args, compile_args;
 
 	// Used internally during lookup
 	obj name, libdirs, compiler;

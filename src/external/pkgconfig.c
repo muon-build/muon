@@ -142,7 +142,7 @@ muon_pkgconfig_info_init(struct workspace *wk,
 {
 	*info = (struct pkgconfig_info){ 0 };
 	info->name = name;
-	info->link_with = make_obj(wk, obj_array);
+	info->dependencies = make_obj(wk, obj_array);
 	info->link_with_raw = make_obj(wk, obj_array);
 	info->libdirs = make_obj(wk, obj_array);
 	info->compiler = compiler;
@@ -195,11 +195,13 @@ muon_pkgconfig_parse_fragment(struct workspace *wk, const struct muon_pkgconfig_
 		struct find_library_result find_result
 			= find_library(wk, info->compiler, get_str(wk, frag->data)->s, info->libdirs, flags);
 		if (find_result.found) {
-			if (find_result.location == find_library_found_location_link_arg || info->raw) {
-				obj_array_push(wk, info->link_with_raw, frag->data);
-			} else {
-				obj_array_push(wk, info->link_with, find_result.found);
+			obj dependency = make_obj(wk, obj_dependency);
+			enum compiler_language for_lang = compiler_language_null;
+			if (info->compiler) {
+				for_lang = get_obj_compiler(wk, info->compiler)->lang;
 			}
+			find_library_result_to_dependency(wk, find_result, info->for_machine, for_lang, dependency);
+			obj_array_push(wk, info->dependencies, dependency);
 		} else {
 			if (info->name) {
 				LOG_W("pkg-config-exec: dependency '%s' missing required library '%s'",

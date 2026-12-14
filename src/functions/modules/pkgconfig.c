@@ -1076,7 +1076,7 @@ FUNC_IMPL(module_pkgconfig, parse_fragments, tc_dict, func_impl_flag_impure)
 
 	*res = make_obj(wk, obj_dict);
 	obj_dict_set(wk, *res, flags_key, default_dest);
-	obj_dict_set(wk, *res, make_str(wk, "link_with"), info.link_with);
+	obj_dict_set(wk, *res, make_str(wk, "dependencies"), info.dependencies);
 	obj_dict_set(wk, *res, make_str(wk, "link_with_raw"), info.link_with_raw);
 	return true;
 }

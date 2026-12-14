@@ -2123,14 +2123,17 @@ find_library(struct workspace *wk, obj compiler, const char *libname, obj extra_
 }
 
 void
-find_library_result_to_dependency(struct workspace *wk, struct find_library_result find_result, obj compiler, obj d)
+find_library_result_to_dependency(struct workspace *wk,
+	struct find_library_result find_result,
+	enum machine_kind machine,
+	enum compiler_language lang,
+	obj d)
 {
-	struct obj_compiler *comp = get_obj_compiler(wk, compiler);
 	struct obj_dependency *dep = get_obj_dependency(wk, d);
 	dep->name = find_result.found;
 	dep->type = dependency_type_external_library;
 	dep->flags |= dep_flag_found;
-	dep->machine = comp->machine;
+	dep->machine = machine;
 
 	struct build_dep_raw raw = { 0 };
 
@@ -2153,7 +2156,7 @@ find_library_result_to_dependency(struct workspace *wk, struct find_library_resu
 		UNREACHABLE;
 	}
 
-	dep->dep.link_language = comp->lang;
+	dep->dep.link_language = lang;
 }
 
 struct compiler_find_library_check_headers_ctx {
@@ -2290,7 +2293,8 @@ FUNC_IMPL(compiler, find_library, tc_dependency, func_impl_flag_impure)
 
 	if (found) {
 		obj_lprintf(wk, log_debug, "library resolved to %#o\n", find_result.found);
-		find_library_result_to_dependency(wk, find_result, self, *res);
+		struct obj_compiler *compiler = get_obj_compiler(wk, self);
+		find_library_result_to_dependency(wk, find_result, compiler->machine, compiler->lang, *res);
 	} else {
 		if (requirement == requirement_required) {
 			vm_error_at(wk, an[0].node, "required library not found");
