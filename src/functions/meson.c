@@ -395,7 +395,13 @@ FUNC_IMPL(meson, override_find_program, 0, func_impl_flag_impure)
 			}
 
 			obj cmd_array_tail = obj_array_slice(wk, cmd_array, 1, len);
-			obj found_cmd_array = obj_external_program_cmd_array(wk, get_obj_external_program(wk, found_prog), 0);
+			struct obj_external_program *found_ep = get_obj_external_program(wk, found_prog);
+			obj found_cmd_array = obj_external_program_cmd_array(wk, found_ep, 0);
+
+			if (len == 1) {
+				ep->impl.original_argv0 = found_ep->impl.original_argv0;
+			}
+
 			obj_array_dup(wk, found_cmd_array, &ep->impl.cmd_array);
 			obj_array_extend(wk, ep->impl.cmd_array, cmd_array_tail);
 		}
