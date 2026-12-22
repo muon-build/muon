@@ -282,58 +282,6 @@ FUNC_IMPL(build_target, extract_objects, tc_array, func_impl_flag_impure)
 	return true;
 }
 
-static bool build_target_extract_all_objects_impl(struct workspace *wk, obj self, obj *res, bool recursive);
-
-static bool
-build_targets_extract_all_objects(struct workspace *wk, obj arr, obj *res)
-{
-	if (!arr) {
-		return true;
-	}
-
-	obj v;
-	obj_array_for(wk, arr, v) {
-		if (get_obj_type(wk, v) != obj_build_target) {
-			continue;
-		}
-
-		if (!build_target_extract_all_objects_impl(wk, v, res, true)) {
-			return false;
-		}
-	}
-
-	return true;
-}
-
-static bool
-build_target_extract_all_objects_recurse(struct workspace *wk, struct build_dep *dep, obj *res)
-{
-	if (dep->raw.flags & build_dep_flag_partial)
-	{
-		return true;
-	}
-
-	if (!build_targets_extract_all_objects(wk, dep->raw.link_with, res)) {
-		return false;
-	}
-
-	if (!build_targets_extract_all_objects(wk, dep->raw.link_whole, res)) {
-		return false;
-	}
-
-	if (dep->raw.deps) {
-		obj v;
-		obj_array_for(wk, dep->raw.deps, v) {
-			struct obj_dependency *dep = get_obj_dependency(wk, v);
-			if (!build_target_extract_all_objects_recurse(wk, &dep->dep, res)) {
-				return false;
-			}
-		}
-	}
-
-	return true;
-}
-
 static bool
 build_target_extract_all_objects_impl(struct workspace *wk, obj self, obj *res, bool recursive)
 {
@@ -351,10 +299,9 @@ build_target_extract_all_objects_impl(struct workspace *wk, obj self, obj *res, 
 	}
 
 	if (recursive) {
+		// NOTE: recursive is a misnomer.  The description for the recursive kwarg is this:
+		// > Also return objects passed to the objects argument of this target.
 		obj_array_extend(wk, *res, ctx.tgt->objects);
-		if (!build_target_extract_all_objects_recurse(wk, &ctx.tgt->dep_internal, res)) {
-			return false;
-		}
 	}
 
 	return true;
