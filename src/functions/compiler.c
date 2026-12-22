@@ -1825,7 +1825,7 @@ void
 find_library_result_to_dependency(struct workspace *wk,
 	struct find_library_result find_result,
 	enum machine_kind machine,
-	enum compiler_language lang,
+	struct compiler_language lang,
 	obj d)
 {
 	struct obj_dependency *dep = get_obj_dependency(wk, d);
