@@ -301,7 +301,7 @@ print_ast(struct workspace *wk, struct node *root)
 	print_ast_at(wk, root, 0, 'l');
 }
 
-static struct source_location
+struct source_location
 source_location_merge(struct source_location a, struct source_location b)
 {
 	uint32_t off = a.off < b.off ? a.off : b.off;

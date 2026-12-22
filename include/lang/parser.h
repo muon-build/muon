@@ -105,4 +105,6 @@ const char *node_type_to_s(enum node_type t);
 const char *node_to_s(struct workspace *wk, const struct node *n);
 
 struct node *cm_parse(struct workspace *wk, const struct source *src);
+
+struct source_location source_location_merge(struct source_location a, struct source_location b);
 #endif

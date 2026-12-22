@@ -156,10 +156,28 @@ object_stack_print(struct workspace *wk, struct object_stack *s)
  * vm errors
  ******************************************************************************/
 
+enum reserved_source_location_mapping {
+	// NOTE: reserved_source_location_mapping_default is currently unused, but
+	// it feels wrong to use 0 for something as specific as an_glob.
+	reserved_source_location_mapping_default,
+	reserved_source_location_mapping_an_glob,
+	reserved_source_location_mapping_count,
+};
+
+#define RESERVED_SOURCE_LOCATION_MAPPING_BASE (UINT32_MAX - 1 - reserved_source_location_mapping_count)
+#define RESERVED_SOURCE_LOCATION_MAPPING(__reserved_source_location_mapping) \
+	(RESERVED_SOURCE_LOCATION_MAPPING_BASE + __reserved_source_location_mapping)
+
 static uint32_t
 vm_lookup_source_location_mapping_idx(struct vm *vm, uint32_t ip)
 {
 	struct source_location_mapping *locations = (struct source_location_mapping *)vm->locations.e;
+
+	if (RESERVED_SOURCE_LOCATION_MAPPING_BASE <= ip
+		&& ip < RESERVED_SOURCE_LOCATION_MAPPING_BASE + reserved_source_location_mapping_count) {
+		enum reserved_source_location_mapping mapping = ip - RESERVED_SOURCE_LOCATION_MAPPING_BASE;
+		return mapping;
+	}
 
 	uint32_t i;
 	for (i = 0; i < vm->locations.len; ++i) {
@@ -186,6 +204,22 @@ vm_lookup_inst_location_src_idx(struct vm *vm, uint32_t ip, struct source_locati
 	uint32_t i = vm_lookup_source_location_mapping_idx(vm, ip);
 	*loc = locations[i].loc;
 	*src_idx = locations[i].src_idx;
+}
+
+static void
+vm_merge_source_locations(struct vm *vm, uint32_t ip, struct source_location_mapping *existing)
+{
+	const struct source_location_mapping *locations = (struct source_location_mapping *)vm->locations.e;
+	uint32_t i = vm_lookup_source_location_mapping_idx(vm, ip);
+	const struct source_location_mapping *new = &locations[i];
+
+	if (!existing->loc.len && !existing->loc.off) {
+		*existing = *new;
+	} else if (new->src_idx != existing->src_idx) {
+		// Report error?
+	} else {
+		existing->loc = source_location_merge(existing->loc, new->loc);
+	}
 }
 
 void
@@ -430,7 +464,7 @@ typecheck_and_mutate_function_arg(struct workspace *wk, uint32_t ip, obj *val, t
 		if (t == obj_array) {
 			obj_array_flat_for_(wk, *val, v, flat_iter) {
 				if (v == obj_disabler) {
-					wk->vm.saw_disabler = true;
+					wk->vm.pop_args_ctx.saw_disabler = true;
 				} else if (typecheck_typeinfo(wk, v, tc_array)) {
 					// Consider a function with signature:
 					//   func f(a listify[str])
@@ -464,7 +498,7 @@ typecheck_and_mutate_function_arg(struct workspace *wk, uint32_t ip, obj *val, t
 			return true;
 		} else {
 			if (*val == obj_disabler) {
-				wk->vm.saw_disabler = true;
+				wk->vm.pop_args_ctx.saw_disabler = true;
 			} else if (!typecheck_custom(wk, ip, *val, type, 0)) {
 				vm_function_arg_type_error(wk, ip, *val, type, name);
 				return false;
@@ -555,7 +589,7 @@ vm_pop_args(struct workspace *wk, struct args_norm an[], struct args_kw akw[])
 			entry = object_stack_pop_entry(&wk->vm.stack);
 			++args_popped;
 			if (entry->o == obj_disabler) {
-				wk->vm.saw_disabler = true;
+				wk->vm.pop_args_ctx.saw_disabler = true;
 				continue;
 			}
 
@@ -575,7 +609,7 @@ vm_pop_args(struct workspace *wk, struct args_norm an[], struct args_kw akw[])
 				if (!handle_kwarg(wk, akw, get_cstr(wk, k), entry->ip, v, entry->ip)) {
 					goto err;
 				}
-				wk->vm.saw_disabler |= v == obj_disabler;
+				wk->vm.pop_args_ctx.saw_disabler |= v == obj_disabler;
 			}
 		} else {
 			uint32_t kw_ip = entry->ip;
@@ -584,7 +618,7 @@ vm_pop_args(struct workspace *wk, struct args_norm an[], struct args_kw akw[])
 			if (!handle_kwarg(wk, akw, kw, kw_ip, entry->o, entry->ip)) {
 				goto err;
 			}
-			wk->vm.saw_disabler |= entry->o == obj_disabler;
+			wk->vm.pop_args_ctx.saw_disabler |= entry->o == obj_disabler;
 		}
 	}
 
@@ -608,14 +642,23 @@ vm_pop_args(struct workspace *wk, struct args_norm an[], struct args_kw akw[])
 			type |= TYPE_TAG_LISTIFY;
 			an[i].set = true;
 			an[i].val = make_obj(wk, obj_array);
+
+			if (i >= wk->vm.nargs) {
+				// Empty glob, source location = function source location
+				an[i].node = wk->vm.ip - 1;
+			} else {
+				an[i].node = RESERVED_SOURCE_LOCATION_MAPPING(reserved_source_location_mapping_an_glob);
+			}
+
 			for (j = i; j < wk->vm.nargs; ++j) {
 				entry = object_stack_peek_entry(&wk->vm.stack, wk->vm.nargs - argi);
-				wk->vm.saw_disabler |= entry->o == obj_disabler;
+				wk->vm.pop_args_ctx.saw_disabler |= entry->o == obj_disabler;
 				obj_array_push(wk, an[i].val, entry->o);
-				if (j == i) {
-					an[i].node = entry->ip;
-				}
 				++argi;
+
+				vm_merge_source_locations(&wk->vm,
+					entry->ip,
+					arr_get(&wk->vm.locations, reserved_source_location_mapping_an_glob));
 
 				if (!typecheck_function_arg(wk, entry->ip, entry->o, type)) {
 					goto err;
@@ -635,7 +678,7 @@ vm_pop_args(struct workspace *wk, struct args_norm an[], struct args_kw akw[])
 			}
 
 			entry = object_stack_peek_entry(&wk->vm.stack, wk->vm.nargs - argi);
-			wk->vm.saw_disabler |= entry->o == obj_disabler;
+			wk->vm.pop_args_ctx.saw_disabler |= entry->o == obj_disabler;
 			an[i].val = entry->o;
 			an[i].node = entry->ip;
 			an[i].set = true;
@@ -655,7 +698,7 @@ vm_pop_args(struct workspace *wk, struct args_norm an[], struct args_kw akw[])
 	object_stack_discard(&wk->vm.stack, argi);
 	args_popped += argi;
 
-	if (wk->vm.saw_disabler) {
+	if (wk->vm.pop_args_ctx.saw_disabler) {
 		goto err;
 	}
 
@@ -1384,6 +1427,27 @@ vm_push_dummy(struct workspace *wk)
 	object_stack_push(wk, make_typeinfo(wk, tc_any));
 }
 
+static void
+push_pop_args_ctx(struct workspace *wk)
+{
+	stack_push(&wk->stack, wk->vm.pop_args_ctx, (struct vm_pop_args_ctx){ 0 });
+
+	struct source_location_mapping *an_glob_location
+		= arr_get(&wk->vm.locations, reserved_source_location_mapping_an_glob);
+	stack_push(&wk->stack, *an_glob_location, (struct source_location_mapping){ 0 });
+}
+
+static void
+pop_pop_args_ctx(struct workspace *wk)
+{
+	struct source_location_mapping an_glob_location = { 0 };
+	stack_pop(&wk->stack, an_glob_location);
+	*(struct source_location_mapping *)arr_get(&wk->vm.locations, reserved_source_location_mapping_an_glob)
+		= an_glob_location;
+
+	stack_pop(&wk->stack, wk->vm.pop_args_ctx);
+}
+
 static bool
 vm_begin_execute_closure(struct workspace *wk, obj a)
 {
@@ -1392,10 +1456,10 @@ vm_begin_execute_closure(struct workspace *wk, obj a)
 
 	closure = get_obj_closure(wk, a);
 
-	stack_push(&wk->stack, wk->vm.saw_disabler, false);
+	push_pop_args_ctx(wk);
 	bool ok = pop_args(wk, closure->func->an, closure->func->akw);
-	bool saw_disabler = wk->vm.saw_disabler;
-	stack_pop(&wk->stack, wk->vm.saw_disabler);
+	bool saw_disabler = wk->vm.pop_args_ctx.saw_disabler;
+	pop_pop_args_ctx(wk);
 
 	if (!ok) {
 		if (saw_disabler) {
@@ -1446,7 +1510,7 @@ vm_execute_native(struct workspace *wk, uint32_t func_idx, obj self)
 {
 	obj res = 0;
 
-	stack_push(&wk->stack, wk->vm.saw_disabler, false);
+	push_pop_args_ctx(wk);
 
 	bool ok;
 	{
@@ -1462,8 +1526,8 @@ vm_execute_native(struct workspace *wk, uint32_t func_idx, obj self)
 		TracyCZoneEnd(tctx_func);
 	}
 
-	bool saw_disabler = wk->vm.saw_disabler;
-	stack_pop(&wk->stack, wk->vm.saw_disabler);
+	bool saw_disabler = wk->vm.pop_args_ctx.saw_disabler;
+	pop_pop_args_ctx(wk);
 
 	if (!ok) {
 		if (saw_disabler) {
@@ -3948,6 +4012,9 @@ vm_init(struct workspace *wk)
 	arr_init(wk->a, &wk->vm.code, 4 * 1024, char);
 	arr_init(wk->a, &wk->vm.src, 64, struct source);
 	arr_init(wk->a, &wk->vm.locations, 1024, struct source_location_mapping);
+	for (uint32_t i = 0; i < reserved_source_location_mapping_count; ++i) {
+		arr_push(wk->a, &wk->vm.locations, &(struct source_location_mapping){ 0 });
+	}
 	arr_init(wk->a, &wk->vm.open_upvalues, 256, struct open_upvalue);
 
 	/* compiler state */

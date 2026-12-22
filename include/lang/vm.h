@@ -227,6 +227,11 @@ struct vm_type_registry {
 	obj top_level_docs;
 };
 
+struct vm_pop_args_ctx
+{
+	bool saw_disabler;
+};
+
 struct vm {
 	struct object_stack stack;
 	struct arr call_stack, locations, code, src;
@@ -241,11 +246,11 @@ struct vm {
 	struct vm_compiler_state compiler_state;
 	struct vm_dbg_state dbg_state;
 	struct vm_type_registry types;
+	struct vm_pop_args_ctx pop_args_ctx;
 
 	enum language_mode lang_mode;
 
 	bool run;
-	bool saw_disabler;
 	bool in_analyzer;
 	bool dumping_docs;
 	// When true, disable functions with the .fuzz_unsafe attribute set to true.
