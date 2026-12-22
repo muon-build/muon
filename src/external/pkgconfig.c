@@ -196,7 +196,7 @@ muon_pkgconfig_parse_fragment(struct workspace *wk, const struct muon_pkgconfig_
 			= find_library(wk, info->compiler, get_str(wk, frag->data)->s, info->libdirs, flags);
 		if (find_result.found) {
 			obj dependency = make_obj(wk, obj_dependency);
-			enum compiler_language for_lang = compiler_language_null;
+			struct compiler_language for_lang = { 0 };
 			if (info->compiler) {
 				for_lang = get_obj_compiler(wk, info->compiler)->lang;
 			}
