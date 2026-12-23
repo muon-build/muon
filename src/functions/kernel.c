@@ -872,7 +872,7 @@ found: {
 					} else if (!interpreter_ctx.found) {
 						ctx->not_found_explanation = make_strf(
 							wk, "interpreter '%s' for '%s' not found", new_argv0, path);
-						return false;
+						return true;
 					}
 
 					obj_array_extend(wk,
@@ -966,26 +966,47 @@ FUNC_IMPL(kernel, find_program, tc_external_program, func_impl_flag_impure)
 		.default_options = &akw[kw_default_options],
 		.machine = coerce_machine_kind(wk, &akw[kw_native]),
 	};
+	obj not_found_explanations = make_obj(wk, obj_array);
 	{
 		obj val;
 		obj_array_flat_for_(wk, an[0].val, val, flat_iter) {
+			ctx.not_found_explanation = 0;
 			if (!find_program(wk, &ctx, val)) {
 				obj_array_flat_iter_end(wk, &flat_iter);
 				break;
 			} else if (ctx.found) {
 				obj_array_flat_iter_end(wk, &flat_iter);
 				break;
+			} else {
+				obj exp = make_obj(wk, obj_array);
+				obj_array_push(wk, exp, val);
+				obj_array_push(wk, exp, ctx.not_found_explanation);
+				obj_array_push(wk, not_found_explanations, exp);
 			}
 		}
 	}
 
 	if (!ctx.found) {
 		if (requirement == requirement_required) {
-			if (ctx.not_found_explanation) {
-				vm_error_at(wk, an[0].node, "program not found: %#o", ctx.not_found_explanation);
-			} else {
-				vm_error_at(wk, an[0].node, "program not found");
+			bool multiple = get_obj_array(wk, not_found_explanations)->len > 1;
+			TSTR(msg);
+			tstr_pushf(wk, &msg, "program%s not found:", multiple ? "s" : "");
+			obj exp;
+			obj_array_for(wk, not_found_explanations, exp) {
+				tstr_pushs(wk, &msg, multiple ? "\n" : " ");
+				obj prog = obj_array_get_head(wk, exp);
+				obj_to_s(wk, prog, &msg);
+				obj explanation = obj_array_get_tail(wk, exp);
+				if (explanation) {
+					const struct str *e = get_str(wk, explanation);
+					tstr_pushs(wk, &msg, " - ");
+					tstr_pushn(wk, &msg, e->s, e->len);
+				} else if (multiple) {
+					tstr_pushs(wk, &msg, " - not found");
+				}
 			}
+
+			vm_error_at(wk, an[0].node, "%s", msg.buf);
 			return false;
 		}
 
