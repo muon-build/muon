@@ -488,6 +488,7 @@ samu_build(struct samu_ctx *ctx)
 		if (numjobs == 0)
 			break;
 
+		bool finished = false;
 		for (i = 0; i < jobslen; ++i) {
 			if (!jobs[i].running) {
 				continue;
@@ -498,6 +499,7 @@ samu_build(struct samu_ctx *ctx)
 				continue;
 			}
 
+			finished = true;
 			jobs[i].running = false;
 			if (state == run_cmd_error || jobs[i].cmd_ctx.status != 0) {
 				jobs[i].failed = true;
@@ -511,6 +513,11 @@ samu_build(struct samu_ctx *ctx)
 			next = i;
 			if (jobs[i].failed)
 				++numfail;
+		}
+
+		if (!finished) {
+			/* sleep for 1ms to not busy wait for the running jobs */
+			timer_sleep(1000000);
 		}
 	}
 	if (numfail > 0) {
