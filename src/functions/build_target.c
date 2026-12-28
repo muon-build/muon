@@ -22,18 +22,12 @@
 #include "platform/assert.h"
 #include "platform/path.h"
 
-struct tgt_src_to_compiled_path_opts {
-	bool relative;
-	const char *default_ext;
-	obj (*get_ext)(TOOLCHAIN_SIG_0);
-	struct compiler_language lang;
-};
-
-static bool
-tgt_src_to_compiled_path(struct workspace *wk,
+bool
+tgt_src_to_output_path(struct workspace *wk,
 	const struct obj_build_target *tgt,
-	struct tgt_src_to_compiled_path_opts *opts,
+	struct compiler_language lang,
 	obj src_file,
+	struct tgt_src_to_output_path_opts *opts,
 	struct tstr *res)
 {
 	obj src = *get_obj_file(wk, src_file);
@@ -79,18 +73,33 @@ tgt_src_to_compiled_path(struct workspace *wk,
 
 	path_join(wk, res, private_path, rel.buf);
 
-	const char *ext = opts->default_ext;
-
-	{
-		obj comp_id;
-		if (obj_dict_get_language(wk, current_project(wk)->toolchains[tgt->machine], opts->lang, &comp_id)) {
-			if (!(ext = toolchain_compiler_flatten_one(wk, comp_id, opts->get_ext(wk, comp_id)))) {
-				return false;
+	const char *ext = 0;
+	if (opts->force_ext) {
+		ext = opts->force_ext;
+	} else {
+		const struct language *src_l = toolchain_language_get(wk, lang);
+		const struct language *l = toolchain_language_get(wk, src_l->compiles_to);
+		if (l->out_ext) {
+			obj comp_id;
+			if (!obj_dict_get_language(wk, current_project(wk)->toolchains[tgt->machine], lang, &comp_id)) {
+				UNREACHABLE;
 			}
+
+			struct args_norm an[] = { { .val = comp_id }, { ARG_TYPE_NULL } };
+			obj res;
+			if (!vm_eval_closure(wk, l->out_ext, an, 0, &res)) {
+				UNREACHABLE;
+			}
+			ext = get_cstr(wk, res);
+		} else if (l->exts && get_obj_array(wk, l->exts)->len) {
+			ext = get_cstr(wk, obj_array_get_head(wk, l->exts));
 		}
 	}
 
-	tstr_pushs(wk, res, ext);
+	if (ext) {
+		tstr_push(wk, res, '.');
+		tstr_pushs(wk, res, ext);
+	}
 	return true;
 }
 
@@ -101,11 +110,19 @@ tgt_src_to_pch_path(struct workspace *wk,
 	obj src_file,
 	struct tstr *res)
 {
-	struct tgt_src_to_compiled_path_opts opts = {
+	const char *ext = "";
+	{
+		obj comp_id;
+		if (obj_dict_get_language(wk, current_project(wk)->toolchains[tgt->machine], lang, &comp_id)) {
+			if (!(ext = toolchain_compiler_flatten_one(wk, comp_id, toolchain_compiler_pch_ext(wk, comp_id)))) {
+				return false;
+			}
+		}
+	}
+
+	struct tgt_src_to_output_path_opts opts = {
 		.relative = true,
-		.default_ext = "",
-		.get_ext = toolchain_compiler_pch_ext,
-		.lang = lang,
+		.force_ext = ext,
 	};
 
 	if (get_obj_type(wk, src_file) == obj_build_target) {
@@ -116,25 +133,7 @@ tgt_src_to_pch_path(struct workspace *wk,
 		}
 	}
 
-	return tgt_src_to_compiled_path(wk, tgt, &opts, src_file, res);
-}
-
-bool
-tgt_src_to_object_path(struct workspace *wk,
-	const struct obj_build_target *tgt,
-	struct compiler_language lang,
-	obj src_file,
-	bool relative,
-	struct tstr *res)
-{
-	struct tgt_src_to_compiled_path_opts opts = {
-		.relative = relative,
-		.default_ext = ".o",
-		.get_ext = toolchain_compiler_object_ext,
-		.lang = lang,
-	};
-
-	return tgt_src_to_compiled_path(wk, tgt, &opts, src_file, res);
+	return tgt_src_to_output_path(wk, tgt, lang, src_file, &opts, res);
 }
 
 FUNC_IMPL(build_target, name, tc_string, func_impl_flag_impure)
@@ -231,7 +230,7 @@ build_target_extract_object(struct workspace *wk, struct build_target_extract_ob
 	}
 
 	TSTR(dest_path);
-	if (!tgt_src_to_object_path(wk, ctx->tgt, l, file, false, &dest_path)) {
+	if (!tgt_src_to_output_path(wk, ctx->tgt, l, file, &(struct tgt_src_to_output_path_opts){ 0 }, &dest_path)) {
 		return false;
 	}
 

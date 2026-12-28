@@ -652,7 +652,7 @@ toolchain.register_compiler(
         'include_system': func(_c compiler, s str) -> list[str]
             return ['-I', s]
         endfunc,
-        'object_ext': ['.o'],
+        'object_ext': ['o'],
         'define': func(_c compiler, s str) -> list[str]
             return ['-D', s]
         endfunc,
@@ -1106,7 +1106,7 @@ toolchain.register_compiler(
             return [f'/external:I@s@']
         endfunc,
         'linker_delimiter': ['/link'],
-        'object_ext': ['.obj'],
+        'object_ext': ['obj'],
         'optimization': func(_c compiler, lvl str) -> list[str]
             if lvl == '0'
                 return ['/Od']

@@ -216,6 +216,7 @@ struct language {
 	bool is_header;
 	bool is_linkable;
 	obj exts;
+	obj out_ext;
 	obj coalesce_link_language;
 	obj on_added;
 	obj inherit_compile_args;

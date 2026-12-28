@@ -461,8 +461,24 @@ FUNC_IMPL(module_toolchain, handler, tc_closure | tc_array, func_impl_flag_impur
 	return true;
 }
 
+enum register_language_common_kwargs {
+	rl_kw_family,
+	rl_kw_file_extensions,
+	rl_kw_output_extension,
+	rl_kw_is_header,
+	rl_kw_is_linkable,
+	rl_kw_count,
+};
+
+#define REGISTER_LANGUAGE_COMMON_KWARGS                                                                           \
+	[rl_kw_family] = { "family", complex_type_enum_get(wk, enum language_family) },                           \
+	[rl_kw_file_extensions] = { "file_extensions", COMPLEX_TYPE_PRESET(tc_cx_list_of_str) },                  \
+	[rl_kw_output_extension] = { "output_extension", tc_closure }, \
+	[rl_kw_is_header] = { "is_header", tc_bool }, \
+	[rl_kw_is_linkable] = { "is_linkable", tc_bool }
+
 static struct language *
-register_language(struct workspace *wk, struct args_norm *name)
+register_language(struct workspace *wk, struct args_norm *name, struct args_kw *akw)
 {
 	if (get_obj_type(wk, name->val) == obj_typeinfo) {
 		vm_error_at(wk, name->node, "registered ids must be static");
@@ -473,6 +489,33 @@ register_language(struct workspace *wk, struct args_norm *name)
 	struct language *lang = arr_grow_by(wk->a, &wk->language_registry.languages, 1);
 	lang->id = lang_id;
 	lang->name = *get_str(wk, name->val);
+
+	if (akw[rl_kw_family].set && get_obj_type(wk, akw[rl_kw_family].val) != obj_typeinfo) {
+		if (!vm_obj_to_enum(
+			    wk, akw[rl_kw_family].node, enum language_family, akw[rl_kw_family].val, &lang->family)) {
+			return false;
+		}
+	}
+
+	if (akw[rl_kw_output_extension].set) {
+		const struct args_norm an[] = { { tc_compiler }, { ARG_TYPE_NULL } };
+		const struct typecheck_closure_sig sig = { .an = an, .return_type = tc_string };
+		if (!typecheck_closure(wk,
+			    akw[rl_kw_output_extension].node,
+			    akw[rl_kw_output_extension].val,
+			    &sig,
+			    "output_extension")) {
+			return false;
+		}
+	}
+
+	if (!wk->vm.in_analyzer) {
+		lang->is_header = get_obj_bool_with_default(wk, akw[rl_kw_is_header].val, false);
+		lang->is_linkable = get_obj_bool_with_default(wk, akw[rl_kw_is_linkable].val, false);
+		lang->exts = akw[rl_kw_file_extensions].val;
+		lang->out_ext = akw[rl_kw_output_extension].val;
+	}
+
 	return lang;
 }
 
@@ -482,17 +525,8 @@ FUNC_IMPL(module_toolchain, register_filetype, .desc = "Register a filetype")
 		{ tc_string, .desc = "The id of this filetype" },
 		ARG_TYPE_NULL,
 	};
-	enum kwargs {
-		kw_family,
-		kw_file_extensions,
-		kw_is_header,
-		kw_is_linkable,
-	};
 	struct args_kw akw[] = {
-		[kw_family] = { "family", complex_type_enum_get(wk, enum language_family) },
-		[kw_file_extensions] = { "file_extensions", COMPLEX_TYPE_PRESET(tc_cx_list_of_str) },
-		[kw_is_header] = { "is_header", tc_bool },
-		[kw_is_linkable] = { "is_linkable", tc_bool },
+		REGISTER_LANGUAGE_COMMON_KWARGS,
 		0,
 	};
 
@@ -501,13 +535,9 @@ FUNC_IMPL(module_toolchain, register_filetype, .desc = "Register a filetype")
 	}
 
 	struct language *lang;
-	if (!(lang = register_language(wk, &an[0]))) {
+	if (!(lang = register_language(wk, &an[0], akw))) {
 		return false;
 	}
-
-	lang->is_header = get_obj_bool_with_default(wk, akw[kw_is_header].val, false);
-	lang->is_linkable = get_obj_bool_with_default(wk, akw[kw_is_linkable].val, false);
-	lang->exts = akw[kw_file_extensions].val;
 
 	return true;
 }
@@ -547,26 +577,21 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 		ARG_TYPE_NULL,
 	};
 	enum kwargs {
+		kw_toolchain_options = rl_kw_count,
 		kw_compiles_to,
-		kw_family,
-		kw_file_extensions,
-		kw_toolchain_options,
 		kw_options,
 		kw_coalesce_link_language,
 		kw_on_added,
 		kw_link_language,
 		kw_header_language,
-		kw_is_header,
-		kw_is_linkable,
 		kw_inherit_compile_args,
 		kw_snippets,
 		kw_get_option_compile_args,
 		kw_get_option_link_args,
 	};
 	struct args_kw akw[] = {
+		REGISTER_LANGUAGE_COMMON_KWARGS,
 		[kw_compiles_to] = { "compiles_to", tc_string, .required = true },
-		[kw_family] = { "family", complex_type_enum_get(wk, enum language_family) },
-		[kw_file_extensions] = { "file_extensions", COMPLEX_TYPE_PRESET(tc_cx_list_of_str) },
 		[kw_toolchain_options] = { "toolchain_options",
 			COMPLEX_TYPE_PRESET(tc_cx_dict_of_str),
 			.desc = vm_struct_docs(wk,
@@ -577,8 +602,6 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 		[kw_header_language] = { "header_language", tc_string },
 		[kw_coalesce_link_language] = { "coalesce_link_language", tc_closure },
 		[kw_on_added] = { "on_added", tc_closure },
-		[kw_is_header] = { "is_header", tc_bool },
-		[kw_is_linkable] = { "is_linkable", tc_bool },
 		[kw_inherit_compile_args] = { "inherit_compile_args", COMPLEX_TYPE_PRESET(tc_cx_list_of_str) },
 		[kw_snippets] = { "snippets", COMPLEX_TYPE_PRESET(tc_cx_snippets), .desc = snippets_desc.buf },
 		[kw_get_option_compile_args] = { "get_option_compile_args", tc_closure },
@@ -620,7 +643,7 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 	}
 
 	struct language *lang;
-	if (!(lang = register_language(wk, &an[0]))) {
+	if (!(lang = register_language(wk, &an[0], akw))) {
 		return false;
 	}
 
@@ -635,12 +658,6 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 			o->name = make_strf(wk, "%s_%s", lang->name.s, get_str(wk, k)->s);
 			o->yield = true;
 			obj_array_push(wk, wk->queued_options, v);
-		}
-	}
-
-	if (akw[kw_family].set) {
-		if (!vm_obj_to_enum(wk, akw[kw_family].node, enum language_family, akw[kw_family].val, &lang->family)) {
-			return false;
 		}
 	}
 
@@ -667,11 +684,8 @@ FUNC_IMPL(module_toolchain, register_language, .desc = "Register a language")
 		return true;
 	}
 
-	lang->exts = akw[kw_file_extensions].val;
 	lang->coalesce_link_language = akw[kw_coalesce_link_language].val;
 	lang->on_added = akw[kw_on_added].val;
-	lang->is_header = get_obj_bool_with_default(wk, akw[kw_is_header].val, false);
-	lang->is_linkable = get_obj_bool_with_default(wk, akw[kw_is_linkable].val, false);
 	lang->inherit_compile_args = akw[kw_inherit_compile_args].val;
 	lang->snippets = akw[kw_snippets].val;
 	lang->get_option_compile_args = akw[kw_get_option_compile_args].val;

@@ -285,7 +285,11 @@ c_snippets = {
 
 toolchain.register_filetype(
     'c_object',
-    file_extensions: ['.o', '.obj'],
+    file_extensions: ['o', 'obj'],
+    output_extension: func(c compiler) -> str
+        # Need a better way to invoke this
+        return c.handler('compiler', 'object_ext')[0]
+    endfunc,
     is_linkable: true,
 )
 
@@ -325,7 +329,7 @@ toolchain.register_language(
 
 toolchain.register_filetype(
     'cpp_object',
-    file_extensions: ['.o', '.obj'],
+    file_extensions: ['o', 'obj'],
     is_linkable: true,
 )
 

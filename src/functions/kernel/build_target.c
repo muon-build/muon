@@ -227,6 +227,11 @@ build_tgt_inc_required_compiler(struct workspace *wk, struct obj_build_target *t
 		obj_dict_set_language(wk, tgt->required_compilers, lang, n + 1);
 	} else {
 		obj_dict_set_language(wk, tgt->required_compilers, lang, 1);
+		const struct language *compiles_to
+			= toolchain_language_get(wk, toolchain_language_get(wk, lang)->compiles_to);
+		if (!compiles_to->is_linkable) {
+			build_tgt_inc_required_compiler(wk, tgt, compiles_to->id);
+		}
 	}
 }
 
@@ -259,12 +264,6 @@ build_tgt_push_source_files_iter(struct workspace *wk, void *_ctx, obj val)
 	}
 
 	build_tgt_inc_required_compiler(wk, tgt, lang);
-
-	// Vala requires two-stage compilation: Vala -> C -> obj
-	// so we need both Vala and C compilers
-	// if (lang == compiler_language_vala) {
-	// 	build_tgt_inc_required_compiler(wk, tgt, compiler_language_c);
-	// }
 
 	obj_array_push(wk, ctx->res, val);
 	return ir_cont;

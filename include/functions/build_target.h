@@ -7,11 +7,16 @@
 #define MUON_FUNCTIONS_BUILD_TARGET_H
 #include "lang/func_lookup.h"
 
-bool tgt_src_to_object_path(struct workspace *wk,
+struct tgt_src_to_output_path_opts {
+	bool relative;
+	const char *force_ext;
+};
+
+bool tgt_src_to_output_path(struct workspace *wk,
 	const struct obj_build_target *tgt,
 	struct compiler_language lang,
 	obj src_file,
-	bool relative,
+	struct tgt_src_to_output_path_opts *opts,
 	struct tstr *res);
 bool tgt_src_to_pch_path(struct workspace *wk,
 	const struct obj_build_target *tgt,
