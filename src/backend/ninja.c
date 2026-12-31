@@ -127,6 +127,8 @@ ninja_write_build(struct workspace *wk, void *_ctx, FILE *out)
 			continue;
 		}
 
+		wk->cur_project = i;
+
 		struct write_tgt_ctx ctx = { .out = out, .proj = proj };
 
 		if (!obj_array_foreach(wk, proj->targets, &ctx, write_tgt_iter)) {
@@ -136,6 +138,8 @@ ninja_write_build(struct workspace *wk, void *_ctx, FILE *out)
 
 		wrote_default |= ctx.wrote_default;
 	}
+
+	wk->cur_project = 0;
 
 	if (coverage_enabled) {
 		ninja_coverage_write_targets(wk, out);
