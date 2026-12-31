@@ -845,7 +845,7 @@ toolchain.register_compiler(
                 return ['-O' + lvl]
             endif
         endfunc,
-        'pch_ext': ['.gch'],
+        'pch_ext': ['gch'],
         'permissive': ['-fpermissive'],
         'pgo': func(_c compiler, stage str) -> list[str]
             if stage == 'generate'
@@ -1143,7 +1143,7 @@ toolchain.register_compiler(
         'include_pch': func(_c compiler, s1 str) -> list[str]
             return ['-include-pch', s1]
         endfunc,
-        'pch_ext': ['.pch'],
+        'pch_ext': ['pch'],
         'warn_everything': ['-Weverything'],
         'asan_lundef_warning': func(c compiler) -> bool
             if c.machine().system() == 'darwin'

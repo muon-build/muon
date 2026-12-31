@@ -282,7 +282,7 @@ done:
 	return res;
 }
 
-static bool
+static obj
 write_pch_source(struct workspace *wk,
 	struct write_tgt_source_ctx *ctx,
 	struct compiler_language lang,
@@ -386,7 +386,9 @@ ninja_write_build_tgt(struct workspace *wk, obj tgt_id, struct write_tgt_ctx *wc
 	}
 
 	if (tgt->pch) { /* pch */
-		ctx.joined_args_pch = ca_build_target_joined_args(wk, ctx.tgt->processed_args_pch);
+		if (ctx.tgt->processed_args_pch) {
+			ctx.joined_args_pch = ca_build_target_joined_args(wk, ctx.tgt->processed_args_pch);
+		}
 		obj k, v;
 		obj_dict_for(wk, tgt->pch, k, v) {
 			struct compiler_language lang = { k };
