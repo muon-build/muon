@@ -403,4 +403,10 @@ toolchain_handler_info_get(enum toolchain_component component, const char *n);
 
 struct toolchain_handler_info *
 toolchain_handler_info_array_get(enum toolchain_component component, uint32_t *out_len);
+
+bool
+toolchain_language_compiled_ext(struct workspace *wk,
+	enum machine_kind machine,
+	struct compiler_language lang,
+	const char **ext);
 #endif

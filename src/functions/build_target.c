@@ -77,22 +77,8 @@ tgt_src_to_output_path(struct workspace *wk,
 	if (opts->force_ext) {
 		ext = opts->force_ext;
 	} else {
-		const struct language *src_l = toolchain_language_get(wk, lang);
-		const struct language *l = toolchain_language_get(wk, src_l->compiles_to);
-		if (l->out_ext) {
-			obj comp_id;
-			if (!obj_dict_get_language(wk, current_project(wk)->toolchains[tgt->machine], lang, &comp_id)) {
-				UNREACHABLE;
-			}
-
-			struct args_norm an[] = { { .val = comp_id }, { ARG_TYPE_NULL } };
-			obj res;
-			if (!vm_eval_closure(wk, l->out_ext, an, 0, &res)) {
-				UNREACHABLE;
-			}
-			ext = get_cstr(wk, res);
-		} else if (l->exts && get_obj_array(wk, l->exts)->len) {
-			ext = get_cstr(wk, obj_array_get_head(wk, l->exts));
+		if (!toolchain_language_compiled_ext(wk, tgt->machine, lang, &ext)) {
+			UNREACHABLE;
 		}
 	}
 

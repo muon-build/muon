@@ -189,12 +189,17 @@ compiler_check_impl(struct workspace *wk, struct compiler_check_opts *opts, obj 
 		} else {
 			path_join(wk, &test_output_path, wk->muon_private, "test.");
 			tstr_pushs(wk, &test_output_path, compiler_language_extension(wk, compiler->lang));
-			const char *ext
-				= toolchain_compiler_flatten_one(wk, comp, toolchain_compiler_object_ext(wk, comp));
-			if (!ext) {
+			const char *ext = 0;
+			if (!toolchain_language_compiled_ext(wk, compiler->machine, compiler->lang, &ext)) {
+				vm_error(wk,
+					"failed to get compiled extension for language %s",
+					compiler_language_to_s(wk, compiler->lang));
 				return false;
 			}
-			tstr_pushs(wk, &test_output_path, ext);
+			if (ext) {
+				tstr_push(wk, &test_output_path, '.');
+				tstr_pushs(wk, &test_output_path, ext);
+			}
 			output_path = test_output_path.buf;
 		}
 
