@@ -32,6 +32,12 @@ struct args_kw {
 	bool allow_not_found;
 };
 
+struct typecheck_closure_sig {
+	const struct args_norm *an;
+	const struct args_kw *akw;
+	type_tag return_type;
+};
+
 enum language_mode {
 	language_external,
 	language_internal,

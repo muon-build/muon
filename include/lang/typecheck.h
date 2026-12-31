@@ -158,12 +158,6 @@ type_tag complex_type_preset_get(struct workspace *wk, enum complex_type_preset 
 type_tag complex_type_enum_get_(struct workspace *wk, const char *n);
 #define complex_type_enum_get(wk__, n__) complex_type_enum_get_(wk__, #n__)
 
-struct typecheck_closure_sig {
-	const struct args_norm *an;
-	const struct args_kw *akw;
-	type_tag return_type;
-};
-
 bool
 typecheck_closure(struct workspace *wk,
 	uint32_t ip,
