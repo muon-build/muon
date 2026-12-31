@@ -970,7 +970,7 @@ handle_special_dependency(struct workspace *wk, struct dep_lookup_ctx *ctx)
 	return handle_special_dependency_result_stop;
 }
 
-FUNC_IMPL(kernel, dependency, tc_dependency)
+FUNC_IMPL(kernel, dependency, tc_dependency, func_impl_flag_allow_impure_args_except_first)
 {
 	struct args_norm an[] = { { TYPE_TAG_GLOB | obj_string }, ARG_TYPE_NULL };
 	enum kwargs {

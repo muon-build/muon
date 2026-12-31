@@ -1425,7 +1425,7 @@ subdir_if_found_iter(struct workspace *wk, void *_ctx, obj v)
 	return ir_cont;
 }
 
-FUNC_IMPL(kernel, subdir, 0)
+FUNC_IMPL(kernel, subdir, 0, func_impl_flag_is_subdir | func_impl_flag_allow_impure_args_except_first)
 {
 	struct args_norm an[] = { { obj_string }, ARG_TYPE_NULL };
 	enum kwargs {
@@ -2234,7 +2234,7 @@ FUNC_IMPL(kernel, range, tc_array)
  * muon extension funcitons
  */
 
-FUNC_IMPL(kernel, p, tc_any, func_impl_flag_extension)
+FUNC_IMPL(kernel, p, tc_any, func_impl_flag_extension | func_impl_flag_allow_impure_args)
 {
 	struct args_norm an[] = { { tc_any | TYPE_TAG_ALLOW_NULL }, ARG_TYPE_NULL };
 	enum kwargs {
