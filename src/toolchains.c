@@ -1061,33 +1061,7 @@ toolchain_register_component(struct workspace *wk,
 	return true;
 }
 
-enum toolchain_arg_arity {
-	toolchain_arg_arity_0,
-	toolchain_arg_arity_0rs,
-	toolchain_arg_arity_1i,
-	toolchain_arg_arity_1n,
-	toolchain_arg_arity_1s,
-	toolchain_arg_arity_1srs,
-	toolchain_arg_arity_2s,
-	toolchain_arg_arity_2srs,
-	toolchain_arg_arity_1s1b,
-	toolchain_arg_arity_ns,
-	toolchain_arg_arity_kw,
-	toolchain_arg_arity_0rb,
-	toolchain_arg_arity_1srb,
-};
-
-struct toolchain_handler_info {
-	const char *name;
-	enum toolchain_arg_arity arity;
-	const char *desc;
-	const char *enum_arg;
-	struct args_norm an[4];
-	struct args_kw akw[2];
-	struct typecheck_closure_sig sig;
-};
-
-#define TOOLCHAIN_ARG_MEMBER_(name, comp, return_type, __type, params, names) { #name, toolchain_arg_arity_##__type },
+#define TOOLCHAIN_ARG_MEMBER_(name, comp, return_type, __type, params, names) { #name, toolchain_handler_arity_##__type },
 #define TOOLCHAIN_ARG_MEMBER(name, comp, type) TOOLCHAIN_ARG_MEMBER_(name, comp, type)
 static struct toolchain_handler_info toolchain_compiler_handler_info[] = { FOREACH_COMPILER_ARG(TOOLCHAIN_ARG_MEMBER) };
 static struct toolchain_handler_info toolchain_linker_handler_info[] = { FOREACH_LINKER_ARG(TOOLCHAIN_ARG_MEMBER) };
@@ -1096,7 +1070,7 @@ static struct toolchain_handler_info toolchain_archiver_handler_info[]
 #undef TOOLCHAIN_ARG_MEMBER
 #undef TOOLCHAIN_ARG_MEMBER_
 
-#define TOOLCHAIN_ARG_MEMBER_(name, return_type, __type, params, names) { #name, toolchain_arg_arity_##__type },
+#define TOOLCHAIN_ARG_MEMBER_(name, return_type, __type, params, names) { #name, toolchain_handler_arity_##__type },
 #define TOOLCHAIN_ARG_MEMBER(name, type) TOOLCHAIN_ARG_MEMBER_(name, type)
 static struct toolchain_handler_info language_snippet_handler_info[] = { FOREACH_LANGUAGE_SNIPPET(TOOLCHAIN_ARG_MEMBER) };
 #undef TOOLCHAIN_ARG_MEMBER
@@ -1105,7 +1079,7 @@ static struct toolchain_handler_info language_snippet_handler_info[] = { FOREACH
 static struct {
 	struct toolchain_handler_info *handlers;
 	uint32_t len;
-} toolchain_arg_handlers[] = {
+} toolchain_handlers[] = {
 	[toolchain_component_compiler]
 	= { toolchain_compiler_handler_info, ARRAY_LEN(toolchain_compiler_handler_info) },
 	[toolchain_component_linker] = { toolchain_linker_handler_info, ARRAY_LEN(toolchain_linker_handler_info) },
@@ -1113,16 +1087,23 @@ static struct {
 	= { toolchain_archiver_handler_info, ARRAY_LEN(toolchain_archiver_handler_info) },
 };
 
-static struct toolchain_handler_info *
+struct toolchain_handler_info *
 toolchain_handler_info_get(enum toolchain_component component, const char *n)
 {
 	const struct str *name = &STRL(n);
-	for (uint32_t i = 0; i < toolchain_arg_handlers[component].len; ++i) {
-		if (str_eql(&STRL(toolchain_arg_handlers[component].handlers[i].name), name)) {
-			return &toolchain_arg_handlers[component].handlers[i];
+	for (uint32_t i = 0; i < toolchain_handlers[component].len; ++i) {
+		if (str_eql(&STRL(toolchain_handlers[component].handlers[i].name), name)) {
+			return &toolchain_handlers[component].handlers[i];
 		}
 	}
 	return 0;
+}
+
+struct toolchain_handler_info *
+toolchain_handler_info_array_get(enum toolchain_component component, uint32_t *out_len)
+{
+	*out_len = toolchain_handlers[component].len;
+	return toolchain_handlers[component].handlers;
 }
 
 static struct toolchain_handler_info *
@@ -1177,6 +1158,7 @@ handler_array_info_init(struct workspace *wk, struct toolchain_handler_info *arr
 	const type_tag str_or_list_of_str = complex_type_preset_get(wk, tc_cx_str_or_list_of_str);
 	for (uint32_t i = 0; i < len; ++i) {
 		struct toolchain_handler_info *handler = &arr[i];
+		handler->index = i;
 		handler->sig.return_type = list_of_str;
 		assert(handler->desc);
 		struct args_norm *an = handler->an;
@@ -1186,66 +1168,66 @@ handler_array_info_init(struct workspace *wk, struct toolchain_handler_info *arr
 		an[3].type = ARG_TYPE_NULL;
 
 		switch (handler->arity) {
-		case toolchain_arg_arity_0: {
+		case toolchain_handler_arity_0: {
 			break;
 		}
-		case toolchain_arg_arity_0rs: {
+		case toolchain_handler_arity_0rs: {
 			handler_allow_any_kw(wk, handler);
 			an[0].type = ARG_TYPE_NULL;
 			handler->sig.return_type = str_or_list_of_str;
 			break;
 		}
-		case toolchain_arg_arity_1i: {
+		case toolchain_handler_arity_1i: {
 			// arity 1i means it is an enum converted to an string obj on the C side, and
 			// a string on the meson side
 			assert(handler->enum_arg);
 			an[1].type = complex_type_enum_get_(wk, handler->enum_arg);
 			break;
 		}
-		case toolchain_arg_arity_1n: {
+		case toolchain_handler_arity_1n: {
 			an[1].type = tc_number;
 			break;
 		}
-		case toolchain_arg_arity_1s: {
+		case toolchain_handler_arity_1s: {
 			an[1].type = tc_string;
 			break;
 		}
-		case toolchain_arg_arity_1srs: {
+		case toolchain_handler_arity_1srs: {
 			handler_allow_any_kw(wk, handler);
 			an[0].type = tc_string;
 			handler->sig.return_type = str_or_list_of_str;
 			break;
 		}
-		case toolchain_arg_arity_2s: {
+		case toolchain_handler_arity_2s: {
 			an[1].type = tc_string;
 			an[2].type = tc_string;
 			break;
 		}
-		case toolchain_arg_arity_2srs: {
+		case toolchain_handler_arity_2srs: {
 			handler_allow_any_kw(wk, handler);
 			an[0].type = tc_string;
 			an[1].type = tc_string;
 			handler->sig.return_type = str_or_list_of_str;
 			break;
 		}
-		case toolchain_arg_arity_1s1b: {
+		case toolchain_handler_arity_1s1b: {
 			an[1].type = tc_string;
 			an[2].type = tc_bool;
 			break;
 		}
-		case toolchain_arg_arity_ns: {
+		case toolchain_handler_arity_ns: {
 			an[1].type = list_of_str;
 			break;
 		}
-		case toolchain_arg_arity_kw: {
+		case toolchain_handler_arity_kw: {
 			handler_allow_any_kw(wk, handler);
 			break;
 		}
-		case toolchain_arg_arity_0rb: {
+		case toolchain_handler_arity_0rb: {
 			handler->sig.return_type = tc_bool;
 			break;
 		}
-		case toolchain_arg_arity_1srb: {
+		case toolchain_handler_arity_1srb: {
 			an[1].type = tc_string;
 			handler->sig.return_type = tc_bool;
 			break;
@@ -1374,7 +1356,7 @@ toolchain_handler_info_init(struct workspace *wk)
 #undef doc
 
 	for (uint32_t c = 0; c < toolchain_component_count; ++c) {
-		handler_array_info_init(wk, toolchain_arg_handlers[c].handlers, toolchain_arg_handlers[c].len);
+		handler_array_info_init(wk, toolchain_handlers[c].handlers, toolchain_handlers[c].len);
 	}
 }
 
@@ -1433,7 +1415,7 @@ handler_array_info_doc(struct workspace *wk,
 void
 toolchain_overrides_doc(struct workspace *wk, enum toolchain_component c, struct tstr *buf)
 {
-	handler_array_info_doc(wk, toolchain_arg_handlers[c].handlers, toolchain_arg_handlers[c].len, buf);
+	handler_array_info_doc(wk, toolchain_handlers[c].handlers, toolchain_handlers[c].len, buf);
 }
 
 void
@@ -1465,7 +1447,7 @@ handler_validate(struct workspace *wk,
 	} else if (!typecheck_custom(wk, 0, v, handler->sig.return_type, 0)) {
 		vm_error_at(wk,
 			ip,
-			"expected value type %s for handler '%s' with constant return value, got %s\n",
+			"expected value type %s for handler '%s' with constant return value, got %s",
 			typechecking_type_to_s(wk, handler->sig.return_type),
 			name->s,
 			obj_typestr(wk, v));
@@ -1515,16 +1497,16 @@ language_snippets_validate(struct workspace *wk, uint32_t ip, obj handlers)
 	return true;
 }
 
-static obj
-lookup_toolchain_arg_override(struct workspace *wk,
+obj
+lookup_toolchain_handler_override(struct workspace *wk,
 	obj compiler,
 	enum toolchain_component component,
-	uint32_t arg)
+	uint32_t handler_index)
 {
 	struct obj_compiler *c = get_obj_compiler(wk, compiler);
 	obj overrides = c->overrides[component], override;
 	if (overrides
-		&& obj_dict_index_str(wk, overrides, toolchain_arg_handlers[component].handlers[arg].name, &override)) {
+		&& obj_dict_index_str(wk, overrides, toolchain_handlers[component].handlers[handler_index].name, &override)) {
 		return override;
 	}
 
@@ -1544,32 +1526,32 @@ lookup_language_snippet(struct workspace *wk, const struct compiler_language l, 
 	return 0;
 }
 
-enum toolchain_arg_by_component {
-#define TOOLCHAIN_ARG_MEMBER_(comp, _name) toolchain_arg_by_component_##comp##_name,
+enum toolchain_handler_index_by_component {
+#define TOOLCHAIN_ARG_MEMBER_(comp, _name) toolchain_handler_index_by_component_##comp##_name,
 #define TOOLCHAIN_ARG_MEMBER(name, comp, type) TOOLCHAIN_ARG_MEMBER_(comp, _##name)
-	FOREACH_COMPILER_ARG(TOOLCHAIN_ARG_MEMBER) toolchain_arg_by_component_reset_0 = -1,
-	FOREACH_LINKER_ARG(TOOLCHAIN_ARG_MEMBER) toolchain_arg_by_component_reset_1 = -1,
+	FOREACH_COMPILER_ARG(TOOLCHAIN_ARG_MEMBER) toolchain_handler_index_by_component_reset_0 = -1,
+	FOREACH_LINKER_ARG(TOOLCHAIN_ARG_MEMBER) toolchain_handler_index_by_component_reset_1 = -1,
 	FOREACH_STATIC_LINKER_ARG(TOOLCHAIN_ARG_MEMBER)
 #undef TOOLCHAIN_ARG_MEMBER
 #undef TOOLCHAIN_ARG_MEMBER_
 };
 
-enum language_snippet_arg {
-#define TOOLCHAIN_ARG_MEMBER(name, type) language_snippet_arg_##name,
+enum language_snippet_index {
+#define TOOLCHAIN_ARG_MEMBER(name, type) language_snippet_index_##name,
 	FOREACH_LANGUAGE_SNIPPET(TOOLCHAIN_ARG_MEMBER)
 #undef TOOLCHAIN_ARG_MEMBER
 };
 
-static obj handle_toolchain_arg_override;
+static obj handle_toolchain_handler_override;
 
 static obj
-handle_toolchain_arg_override_returning_args(struct workspace *wk, struct args_norm *an, struct args_kw *akw)
+handle_toolchain_handler_override_returning_args(struct workspace *wk, struct args_norm *an, struct args_kw *akw)
 {
 	obj list = 0;
-	if (get_obj_type(wk, handle_toolchain_arg_override) == obj_array) {
-		list = handle_toolchain_arg_override;
+	if (get_obj_type(wk, handle_toolchain_handler_override) == obj_array) {
+		list = handle_toolchain_handler_override;
 	} else {
-		if (!vm_eval_closure(wk, handle_toolchain_arg_override, an, akw, &list)) {
+		if (!vm_eval_closure(wk, handle_toolchain_handler_override, an, akw, &list)) {
 			UNREACHABLE;
 		}
 	}
@@ -1578,13 +1560,13 @@ handle_toolchain_arg_override_returning_args(struct workspace *wk, struct args_n
 }
 
 static obj
-handle_toolchain_arg_override_returning_str(struct workspace *wk, struct args_norm *an, struct args_kw *akw)
+handle_toolchain_handler_override_returning_str(struct workspace *wk, struct args_norm *an, struct args_kw *akw)
 {
 	obj str = 0;
-	if (get_obj_type(wk, handle_toolchain_arg_override) != obj_closure) {
-		str = handle_toolchain_arg_override;
+	if (get_obj_type(wk, handle_toolchain_handler_override) != obj_closure) {
+		str = handle_toolchain_handler_override;
 	} else {
-		if (!vm_eval_closure(wk, handle_toolchain_arg_override, an, akw, &str)) {
+		if (!vm_eval_closure(wk, handle_toolchain_handler_override, an, akw, &str)) {
 			UNREACHABLE;
 		}
 	}
@@ -1593,14 +1575,14 @@ handle_toolchain_arg_override_returning_str(struct workspace *wk, struct args_no
 }
 
 static bool
-handle_toolchain_arg_override_returning_bool(struct workspace *wk, struct args_norm *an)
+handle_toolchain_handler_override_returning_bool(struct workspace *wk, struct args_norm *an)
 {
-	if (get_obj_type(wk, handle_toolchain_arg_override) == obj_bool) {
-		return get_obj_bool(wk, handle_toolchain_arg_override);
+	if (get_obj_type(wk, handle_toolchain_handler_override) == obj_bool) {
+		return get_obj_bool(wk, handle_toolchain_handler_override);
 	}
 
 	obj b;
-	if (!vm_eval_closure(wk, handle_toolchain_arg_override, an, 0, &b)) {
+	if (!vm_eval_closure(wk, handle_toolchain_handler_override, an, 0, &b)) {
 		UNREACHABLE;
 	}
 
@@ -1608,105 +1590,107 @@ handle_toolchain_arg_override_returning_bool(struct workspace *wk, struct args_n
 }
 
 static obj
-handle_toolchain_arg_override_0(TOOLCHAIN_SIG_0)
+handle_toolchain_handler_override_0(TOOLCHAIN_SIG_0)
 {
 	struct args_norm an[] = { { .val = comp }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_args(wk, an, 0);
+	return handle_toolchain_handler_override_returning_args(wk, an, 0);
 }
 
 static obj
-handle_toolchain_arg_override_0rs(TOOLCHAIN_SIG_0rs)
+handle_toolchain_handler_override_0rs(TOOLCHAIN_SIG_0rs)
 {
 	struct args_norm an[] = { { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_str(wk, an, akw);
+	return handle_toolchain_handler_override_returning_str(wk, an, akw);
 }
 
 static obj
-handle_toolchain_arg_override_1i(TOOLCHAIN_SIG_1i)
+handle_toolchain_handler_override_1i(TOOLCHAIN_SIG_1i)
 {
 	struct args_norm an[] = { { .val = comp }, { .val = i1 }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_args(wk, an, 0);
+	return handle_toolchain_handler_override_returning_args(wk, an, 0);
 }
 
 static obj
-handle_toolchain_arg_override_1n(TOOLCHAIN_SIG_1n)
+handle_toolchain_handler_override_1n(TOOLCHAIN_SIG_1n)
 {
 	struct args_norm an[] = { { .val = comp }, { .val = n1 }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_args(wk, an, 0);
+	return handle_toolchain_handler_override_returning_args(wk, an, 0);
 }
 
 static obj
-handle_toolchain_arg_override_1s(TOOLCHAIN_SIG_1s)
+handle_toolchain_handler_override_1s(TOOLCHAIN_SIG_1s)
 {
 	struct args_norm an[] = { { .val = comp }, { .val = make_str(wk, s1) }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_args(wk, an, 0);
+	return handle_toolchain_handler_override_returning_args(wk, an, 0);
 }
 
 static obj
-handle_toolchain_arg_override_1srs(TOOLCHAIN_SIG_1srs)
+handle_toolchain_handler_override_1srs(TOOLCHAIN_SIG_1srs)
 {
 	struct args_norm an[] = { { .val = s1 }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_str(wk, an, akw);
+	return handle_toolchain_handler_override_returning_str(wk, an, akw);
 }
 
 static obj
-handle_toolchain_arg_override_2s(TOOLCHAIN_SIG_2s)
+handle_toolchain_handler_override_2s(TOOLCHAIN_SIG_2s)
 {
 	struct args_norm an[] = { { .val = comp }, { .val = make_str(wk, s1) }, { .val = make_str(wk, s2) }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_args(wk, an, 0);
+	return handle_toolchain_handler_override_returning_args(wk, an, 0);
 }
 
 static obj
-handle_toolchain_arg_override_2srs(TOOLCHAIN_SIG_2srs)
+handle_toolchain_handler_override_2srs(TOOLCHAIN_SIG_2srs)
 {
 	struct args_norm an[] = { { .val = s1 }, { .val = s2 }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_str(wk, an, akw);
+	return handle_toolchain_handler_override_returning_str(wk, an, akw);
 }
 
 static obj
-handle_toolchain_arg_override_1s1b(TOOLCHAIN_SIG_1s1b)
+handle_toolchain_handler_override_1s1b(TOOLCHAIN_SIG_1s1b)
 {
 	struct args_norm an[]
 		= { { .val = comp }, { .val = make_str(wk, s1) }, { .val = b1 ? obj_bool_true : obj_bool_false }, { ARG_TYPE_NULL }, };
-	return handle_toolchain_arg_override_returning_args(wk, an, 0);
+	return handle_toolchain_handler_override_returning_args(wk, an, 0);
 }
 
 static obj
-handle_toolchain_arg_override_ns(TOOLCHAIN_SIG_ns)
+handle_toolchain_handler_override_ns(TOOLCHAIN_SIG_ns)
 {
 	struct args_norm an[] = { { .val = comp }, { .val = ns1 }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_args(wk, an, 0);
+	return handle_toolchain_handler_override_returning_args(wk, an, 0);
 }
 
 static obj
-handle_toolchain_arg_override_kw(TOOLCHAIN_SIG_kw)
+handle_toolchain_handler_override_kw(TOOLCHAIN_SIG_kw)
 {
 	struct args_norm an[] = { { .val = comp }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_args(wk, an, akw);
+	return handle_toolchain_handler_override_returning_args(wk, an, akw);
 }
 
 static bool
-handle_toolchain_arg_override_0rb(TOOLCHAIN_SIG_0rb)
+handle_toolchain_handler_override_0rb(TOOLCHAIN_SIG_0rb)
 {
 	struct args_norm an[] = { { .val = comp }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_bool(wk, an);
+	return handle_toolchain_handler_override_returning_bool(wk, an);
 }
 
 static bool
-handle_toolchain_arg_override_1srb(TOOLCHAIN_SIG_1srb)
+handle_toolchain_handler_override_1srb(TOOLCHAIN_SIG_1srb)
 {
 	struct args_norm an[] = { { .val = comp }, { .val = make_str(wk, s1) }, { ARG_TYPE_NULL } };
-	return handle_toolchain_arg_override_returning_bool(wk, an);
+	return handle_toolchain_handler_override_returning_bool(wk, an);
 }
 
-#define TOOLCHAIN_ARG_MEMBER_(name, _name, component, return_type, _type, params, names)                           \
-	return_type toolchain_##component##_name params                                                            \
-	{                                                                                                          \
-		handle_toolchain_arg_override = lookup_toolchain_arg_override(                                     \
-			wk, comp, toolchain_component_##component, toolchain_arg_by_component_##component##_name); \
-		if (handle_toolchain_arg_override) {                                                               \
-			return handle_toolchain_arg_override_##_type names;                                        \
-		}                                                                                                  \
+#define TOOLCHAIN_ARG_MEMBER_(name, _name, component, return_type, _type, params, names)  \
+	return_type toolchain_##component##_name params                                   \
+	{                                                                                 \
+		handle_toolchain_handler_override = lookup_toolchain_handler_override(wk, \
+			comp,                                                             \
+			toolchain_component_##component,                                  \
+			toolchain_handler_index_by_component_##component##_name);         \
+		if (handle_toolchain_handler_override) {                                  \
+			return handle_toolchain_handler_override_##_type names;           \
+		}                                                                         \
 		UNREACHABLE;                                                              \
 	}
 
@@ -1817,13 +1801,12 @@ toolchain_dump(struct workspace *wk, obj comp, struct toolchain_dump_opts *opts)
 #undef TOOLCHAIN_ARG_MEMBER_
 }
 
-#define TOOLCHAIN_ARG_MEMBER_(name, return_type, _type, params, names)                           \
-	return_type language_snippet_##name params                                                            \
+#define TOOLCHAIN_ARG_MEMBER_(name, return_type, _type, params, names)                                             \
+	return_type language_snippet_##name params                                                                 \
 	{                                                                                                          \
-		handle_toolchain_arg_override = lookup_language_snippet(                                     \
-			wk, l, language_snippet_arg_##name); \
-		if (handle_toolchain_arg_override) {                                                               \
-			return handle_toolchain_arg_override_##_type names;                                        \
+		handle_toolchain_handler_override = lookup_language_snippet(wk, l, language_snippet_index_##name); \
+		if (handle_toolchain_handler_override) {                                                           \
+			return handle_toolchain_handler_override_##_type names;                                    \
 		}                                                                                                  \
 		UNREACHABLE;                                                                                       \
 	}
@@ -1895,7 +1878,7 @@ toolchains_init(struct workspace *wk)
 
 	for (uint32_t i = 0; i < toolchain_component_count; ++i) {
 		arr_init(wk->a, &wk->toolchain_registry.components[i], 16, struct toolchain_registry_component);
-		toolchain_register_component(wk, i, &(struct toolchain_registry_component){ .id = { .id = "empty" } } );
+		// toolchain_register_component(wk, i, &(struct toolchain_registry_component){ .id = { .id = "empty" } } );
 	}
 
 #define TOOLCHAIN_ENUM(v) vm_enum_value_prefixed(wk, compiler_optimization_lvl, v);

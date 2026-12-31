@@ -23,6 +23,7 @@
 #include "functions/compiler.h"
 #include "functions/kernel/custom_target.h"
 #include "functions/kernel/dependency.h"
+#include "lang/analyze.h"
 #include "lang/func_lookup.h"
 #include "lang/object_iterators.h"
 #include "lang/typecheck.h"
@@ -2245,10 +2246,13 @@ FUNC_IMPL(compiler, get_internal_linker_id, tc_string, func_impl_flag_impure)
 	return true;
 }
 
-FUNC_IMPL(compiler, handler, tc_closure, func_impl_flag_impure)
+FUNC_IMPL(compiler, handler, tc_closure, func_impl_flag_allow_impure_self)
 {
-	struct args_norm an[]
-		= { { complex_type_enum_get(wk, enum toolchain_component) }, { tc_string }, ARG_TYPE_NULL };
+	struct args_norm an[] = {
+		{ complex_type_enum_get(wk, enum toolchain_component) },
+		{ tc_string },
+		ARG_TYPE_NULL,
+	};
 
 	if (!pop_args(wk, an, NULL)) {
 		return false;
@@ -2259,14 +2263,30 @@ FUNC_IMPL(compiler, handler, tc_closure, func_impl_flag_impure)
 		return false;
 	}
 
-	obj overrides = get_obj_compiler(wk, self)->overrides[component];
-	if (overrides && obj_dict_index(wk, overrides, an[1].val, res))
-	{
+	struct toolchain_handler_info *info = toolchain_handler_info_get(component, get_str(wk, an[1].val)->s);
+	if (!info) {
+		vm_error_at(wk, an[1].node, "unknown toolchain function %o", an[1].val);
+		return false;
+	}
+
+	if (wk->vm.in_analyzer) {
+		*res = vm_synthesize_closure(wk, &info->sig, make_typeinfo(wk, info->sig.return_type));
 		return true;
 	}
 
-	vm_error_at(wk, an[1].node, "unknown override %o", an[1].val);
-	return false;
+	obj override = lookup_toolchain_handler_override(wk, self, component, info->index);
+	if (override) {
+		if (get_obj_type(wk, override) != obj_closure) {
+			*res = vm_synthesize_closure(wk, &info->sig, override);
+		} else {
+			*res = override;
+		}
+
+		return true;
+	} else {
+		vm_error_at(wk, an[1].node, "unknown override %o", an[1].val);
+		return false;
+	}
 }
 
 FUNC_IMPL(compiler, get_internal_archiver_id, tc_string, func_impl_flag_impure)

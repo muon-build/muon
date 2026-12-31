@@ -242,7 +242,7 @@ struct language {
 	_(sizeof, TOOLCHAIN_PARAMS_1srs) \
 
 enum toolchain_arg {
-#define TOOLCHAIN_ARG_MEMBER_(comp, _name) toolchain_arg_##comp##_name,
+#define TOOLCHAIN_ARG_MEMBER_(comp, _name) toolchain_handler_##comp##_name,
 #define TOOLCHAIN_ARG_MEMBER(name, comp, type) TOOLCHAIN_ARG_MEMBER_(comp, _##name)
 	FOREACH_COMPILER_ARG(TOOLCHAIN_ARG_MEMBER) FOREACH_LINKER_ARG(TOOLCHAIN_ARG_MEMBER)
 		FOREACH_STATIC_LINKER_ARG(TOOLCHAIN_ARG_MEMBER)
@@ -364,4 +364,43 @@ bool obj_dict_get_language(struct workspace *wk, obj dict, const struct compiler
 void obj_dict_set_language(struct workspace *wk, obj dict, const struct compiler_language l, obj v);
 
 obj try_get_toolchain_for_language_family(struct workspace *wk, enum machine_kind machine, enum language_family family);
+
+obj
+lookup_toolchain_handler_override(struct workspace *wk,
+	obj compiler,
+	enum toolchain_component component,
+	uint32_t handler_index);
+
+enum toolchain_handler_arity {
+	toolchain_handler_arity_0,
+	toolchain_handler_arity_0rs,
+	toolchain_handler_arity_1i,
+	toolchain_handler_arity_1n,
+	toolchain_handler_arity_1s,
+	toolchain_handler_arity_1srs,
+	toolchain_handler_arity_2s,
+	toolchain_handler_arity_2srs,
+	toolchain_handler_arity_1s1b,
+	toolchain_handler_arity_ns,
+	toolchain_handler_arity_kw,
+	toolchain_handler_arity_0rb,
+	toolchain_handler_arity_1srb,
+};
+
+struct toolchain_handler_info {
+	const char *name;
+	enum toolchain_handler_arity arity;
+	const char *desc;
+	const char *enum_arg;
+	struct args_norm an[4];
+	struct args_kw akw[2];
+	struct typecheck_closure_sig sig;
+	uint32_t index;
+};
+
+struct toolchain_handler_info *
+toolchain_handler_info_get(enum toolchain_component component, const char *n);
+
+struct toolchain_handler_info *
+toolchain_handler_info_array_get(enum toolchain_component component, uint32_t *out_len);
 #endif
