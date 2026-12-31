@@ -317,18 +317,29 @@ func_modue_toolchain_register_component_common(struct workspace *wk, enum toolch
 		return true;
 	}
 
-	const struct toolchain_registry_component *inherit = 0;
+	const struct arr *registry = &wk->toolchain_registry.components[component];
+	const bool is_empty = registry->len == 0;
+
 	struct toolchain_registry_component base;
 	{
 		const char *id = get_cstr(wk, an[0].val);
 		const char *public_id = akw[kw_public_id].set ? get_cstr(wk, akw[kw_public_id].val) : id;
 
+		if (is_empty) {
+			if (!str_eql(get_str(wk, an[0].val), &STR("empty"))) {
+				vm_error_at(wk,
+					an[0].node,
+					"the first registered %s must have the id 'empty'",
+					toolchain_component_to_s(component));
+				return false;
+			}
+		}
+
 		base = (struct toolchain_registry_component){ .id = { .id = id, .public_id = public_id } };
 	}
 
+	const struct toolchain_registry_component *inherit = 0;
 	{
-		const struct arr *registry = &wk->toolchain_registry.components[component];
-
 		uint32_t inherit_type = 0;
 		if (akw[kw_inherit].set) {
 			if (!toolchain_component_type_from_s(wk, component, get_cstr(wk, akw[kw_inherit].val), &inherit_type)) {
@@ -337,12 +348,14 @@ func_modue_toolchain_register_component_common(struct workspace *wk, enum toolch
 			}
 		}
 
-		inherit = arr_get(registry, inherit_type);
+		if (!is_empty) {
+			inherit = arr_get(registry, inherit_type);
 
-		base.detect = inherit->detect;
-		base.exe = inherit->exe;
-		base.on_detect = inherit->on_detect;
-		memcpy(base.sub_components, inherit->sub_components, sizeof(inherit->sub_components));
+			base.detect = inherit->detect;
+			base.exe = inherit->exe;
+			base.on_detect = inherit->on_detect;
+			memcpy(base.sub_components, inherit->sub_components, sizeof(inherit->sub_components));
+		}
 	}
 
 	if (akw[kw_detect].set) {
@@ -379,6 +392,31 @@ func_modue_toolchain_register_component_common(struct workspace *wk, enum toolch
 		base.overrides = overrides;
 	} else if (inherit) {
 		base.overrides = inherit->overrides;
+	} else {
+		base.overrides = make_obj(wk, obj_dict);
+	}
+
+	if (is_empty) {
+		obj missing = 0;
+		uint32_t info_arr_len;
+		struct toolchain_handler_info *info_arr = toolchain_handler_info_array_get(component, &info_arr_len);
+		for (uint32_t i = 0; i < info_arr_len; ++i) {
+			obj _;
+			if (!obj_dict_index_str(wk, base.overrides, info_arr[i].name, &_)) {
+				if (!missing) {
+					missing = make_obj(wk, obj_array);
+				}
+				obj_array_push(wk, missing, make_str(wk, info_arr[i].name));
+			}
+		}
+
+		if (missing) {
+			vm_error(wk,
+				"'empty' %s must define all handlers.  missing: %o",
+				toolchain_component_to_s(component),
+				missing);
+			return false;
+		}
 	}
 
 	if (akw[kw_exe].set) {
@@ -399,7 +437,7 @@ func_modue_toolchain_register_component_common(struct workspace *wk, enum toolch
 		}
 	}
 
-	if (!base.exe) {
+	if (!base.exe && !is_empty) {
 		vm_error(wk, "exe not set manually or through inheritance");
 		return false;
 	}
@@ -437,7 +475,6 @@ FUNC_IMPL(module_toolchain, handler, tc_closure | tc_array, func_impl_flag_impur
 	if (!pop_args(wk, an, 0)) {
 		return false;
 	}
-
 
 	uint32_t component;
 	if (!toolchain_component_from_s(wk, get_cstr(wk, an[0].val), &component)) {

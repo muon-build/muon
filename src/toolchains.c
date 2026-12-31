@@ -1032,73 +1032,6 @@ toolchain_detect(struct workspace *wk,
 #define TOOLCHAIN_PROTO_0rb(name) static bool name(TOOLCHAIN_SIG_0rb)
 #define TOOLCHAIN_PROTO_1srb(name) static bool name(TOOLCHAIN_SIG_1srb)
 
-/* empty functions */
-
-TOOLCHAIN_PROTO_0(toolchain_arg_empty_0)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_0rs(toolchain_arg_empty_0rs)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_1i(toolchain_arg_empty_1i)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_1n(toolchain_arg_empty_1n)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_1s(toolchain_arg_empty_1s)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_1srs(toolchain_arg_empty_1srs)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_2s(toolchain_arg_empty_2s)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_2srs(toolchain_arg_empty_2srs)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_1s1b(toolchain_arg_empty_1s1b)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_ns(toolchain_arg_empty_ns)
-{
-	return ns1;
-}
-
-TOOLCHAIN_PROTO_kw(toolchain_arg_empty_kw)
-{
-	return make_obj(wk, obj_array);
-}
-
-TOOLCHAIN_PROTO_0rb(toolchain_arg_empty_0rb)
-{
-	return false;
-}
-
-TOOLCHAIN_PROTO_1srb(toolchain_arg_empty_1srb)
-{
-	return false;
-}
-
 bool
 toolchain_register_component(struct workspace *wk,
 	enum toolchain_component component,
@@ -1774,7 +1707,7 @@ handle_toolchain_arg_override_1srb(TOOLCHAIN_SIG_1srb)
 		if (handle_toolchain_arg_override) {                                                               \
 			return handle_toolchain_arg_override_##_type names;                                        \
 		}                                                                                                  \
-		return toolchain_arg_empty_ ##_type names;                                                                    \
+		UNREACHABLE;                                                              \
 	}
 
 #define TOOLCHAIN_ARG_MEMBER(name, comp, type) TOOLCHAIN_ARG_MEMBER_(name, _##name, comp, type)
@@ -1892,7 +1825,7 @@ toolchain_dump(struct workspace *wk, obj comp, struct toolchain_dump_opts *opts)
 		if (handle_toolchain_arg_override) {                                                               \
 			return handle_toolchain_arg_override_##_type names;                                        \
 		}                                                                                                  \
-		return toolchain_arg_empty_ ##_type names;                                                                    \
+		UNREACHABLE;                                                                                       \
 	}
 
 #define TOOLCHAIN_ARG_MEMBER(name, type) TOOLCHAIN_ARG_MEMBER_(name, type)

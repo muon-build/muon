@@ -6,9 +6,24 @@
 toolchain = import('toolchain')
 fs = import('fs')
 
+func return_args(_c compiler, args list[str]) -> list[str]
+    return args
+endfunc
+
 ################################################################################
 # archivers
 ################################################################################
+
+toolchain.register_archiver(
+    'empty',
+    handlers: {
+        'always': [],
+        'base': [],
+        'input_output': [],
+        'needs_wipe': false,
+        'version': [],
+    },
+)
 
 # https://pubs.opengroup.org/onlinepubs/9699919799/
 toolchain.register_archiver(
@@ -90,6 +105,41 @@ toolchain.register_archiver(
 ################################################################################
 # linkers
 ################################################################################
+
+toolchain.register_linker(
+    'empty',
+    handlers: {
+        'allow_shlib_undefined': [],
+        'always': [],
+        'as_needed': [],
+        'check_ignored_option': false,
+        'coverage': [],
+        'cpp_exception_handling': [],
+        'cpp_disable_rtti': [],
+        'debug': [],
+        'def': [],
+        'end_group': [],
+        'export_dynamic': [],
+        'fatal_warnings': [],
+        'fuse_ld': [],
+        'implib': [],
+        'implib_suffix': [],
+        'input_output': [],
+        'lib': [],
+        'no_undefined': [],
+        'pgo': [],
+        'process_rpath': [],
+        'rpath': return_args,
+        'sanitize': return_args,
+        'shared': [],
+        'shared_module': [],
+        'soname': [],
+        'start_group': [],
+        'to_native': return_args,
+        'version': [],
+        'whole_archive': [],
+    },
+)
 
 toolchain.register_linker(
     'ld-posix',
@@ -582,6 +632,61 @@ toolchain.register_linker(
 ################################################################################
 # compilers
 ################################################################################
+
+toolchain.register_compiler(
+    'empty',
+    handlers: {
+        'always': [],
+        'argument_syntax': [],
+        'asan_lundef_warning': false,
+        'check_ignored_option': false,
+        'color_output': [],
+        'compile_only': [],
+        'coverage': [],
+        'cpp_exception_handling': [],
+        'cpp_disable_rtti': [],
+        'crt': [],
+        'debug': [],
+        'debugfile': [],
+        'define': [],
+        'deps': [],
+        'deps_type': [],
+        'do_archiver_passthrough': false,
+        'do_linker_passthrough': false,
+        'dumpmachine': [],
+        'emit_pch': [],
+        'force_language': [],
+        'include': [],
+        'include_dirafter': [],
+        'include_pch': [],
+        'include_system': [],
+        'linker_delimiter': [],
+        'linker_passthrough': return_args,
+        'lto_compile': [],
+        'lto_link': [],
+        'lto_supported': false,
+        'object_ext': [],
+        'optimization': [],
+        'output': [],
+        'pch_ext': [],
+        'permissive': [],
+        'pgo': [],
+        'pic': [],
+        'pie': [],
+        'preprocess_only': [],
+        'print_search_dirs': [],
+        'sanitize': return_args,
+        'set_std': [],
+        'std_unsupported': false,
+        'to_native': return_args,
+        'version': [],
+        'visibility': [],
+        'warn_everything': [],
+        'warning_lvl': [],
+        'werror': [],
+        'winvalid_pch': [],
+    },
+)
 
 language_to_gcc_language = {
     'c_header': 'c-header',
