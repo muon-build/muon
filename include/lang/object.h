@@ -108,9 +108,9 @@ struct obj_func {
 
 struct obj_closure {
 	const struct obj_func *func;
-	obj scope_stack, defargs, self;
-	uint32_t native_func;
 	struct upvalue **upvalues;
+	obj defargs, self;
+	uint32_t native_func;
 };
 
 enum tgt_type {
