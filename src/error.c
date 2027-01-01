@@ -16,6 +16,7 @@
 #include "lang/workspace.h"
 #include "log.h"
 #include "platform/assert.h"
+#include "platform/path.h"
 
 void
 error_diagnostic_store_init(struct workspace *wk)
@@ -250,8 +251,18 @@ source_line_prefixedv(struct workspace *wk, struct tstr *tstr, const struct sour
 
 	uint32_t ret = 0;
 	if (prefix_fmt) {
-		char prefix_buf[32] = { 0 };
-		ret = vsnprintf(prefix_buf, sizeof(prefix_buf), prefix_fmt, ap);
+		char prefix_buf[64] = { 0 };
+		vsnprintf(prefix_buf, sizeof(prefix_buf), prefix_fmt, ap);
+
+		for (i = 0; prefix_buf[i]; ++i) {
+			if (prefix_buf[i] == '\033') {
+				while (prefix_buf[i] != 'm') {
+					++i;
+				}
+				continue;
+			}
+			++ret;
+		}
 
 		tstr_pushs(wk, tstr, prefix_buf);
 	}
@@ -318,7 +329,7 @@ source_line_underline(struct workspace *wk,
 	}
 
 	if (opts->multiline_end) {
-		tstr_pushs(wk, tstr, "|_");
+		tstr_pushs(wk, tstr, CLR(c_blue) "|_" CLR(0));
 	}
 
 	uint32_t col;
@@ -333,6 +344,7 @@ source_line_underline(struct workspace *wk,
 		space = " ";
 	}
 
+	tstr_pushs(wk, tstr, CLR(c_blue));
 	for (i = 0; i < col; ++i) {
 		if (dloc->start_of_line + i < src->len && src->src[dloc->start_of_line + i] == '\t') {
 			tstr_pushs(wk, tstr, tab);
@@ -346,6 +358,7 @@ source_line_underline(struct workspace *wk,
 			tstr_pushs(wk, tstr, "_");
 		}
 	}
+	tstr_pushs(wk, tstr, CLR(0));
 }
 
 static void
@@ -536,7 +549,16 @@ error_message(struct workspace *wk,
 
 		get_detailed_source_location(&src_reopened, location, &dloc, get_detailed_source_location_flag_multiline);
 
-		log_plain(lvl, "%s:%d:%d: ", src_reopened.label, dloc.line, dloc.col);
+		TSTR(label);
+		if (!src_reopened.label) {
+			tstr_pushs(wk, &label, "");
+		} else if (path_is_subpath(wk, path_cwd(), src_reopened.label)) {
+			path_relative_to(wk, &label, path_cwd(), src_reopened.label);
+		} else {
+			tstr_pushs(wk, &label, src_reopened.label);
+		}
+
+		log_plain(lvl, "%s:%d:%d: ", label.buf, dloc.line, dloc.col);
 	}
 
 	if (lvl != log_info) {
@@ -551,13 +573,34 @@ error_message(struct workspace *wk,
 
 	uint32_t line_pre_len = 0;
 	if (dloc.end_line) {
+		const uint32_t context_to_keep_top = 5, context_to_keep_bottom = 3;
+		const uint32_t max_lines_to_print = context_to_keep_top + context_to_keep_bottom + 5;
+		uint32_t skip_start = 0, skip_end = 0;
+		if (dloc.end_line - dloc.line >= max_lines_to_print) {
+			skip_start = dloc.line + context_to_keep_top;
+			skip_end = dloc.end_line - context_to_keep_bottom;
+		}
+
 		for (uint32_t i = dloc.line; i <= dloc.end_line; ++i) {
-			line_pre_len = print_source_line_prefixed(wk, lvl, &src_reopened, i, "%3d | %s ", i, i == dloc.line ? "/" : "|");
+			if (skip_start <= i && i < skip_end) {
+				if (i == skip_start) {
+					log_plain(lvl, CLR(c_blue) "...   |" CLR(0) "\n");
+				}
+				continue;
+			}
+			line_pre_len = print_source_line_prefixed(wk,
+				lvl,
+				&src_reopened,
+				i,
+				CLR(c_blue) "%3d | %s " CLR(0),
+				i,
+				i == dloc.line ? "/" : "|");
 		}
 		print_source_line_underline(
 			wk, lvl, &src_reopened, &dloc, &(struct source_line_underline_opts){ line_pre_len, true });
 	} else {
-		if (!(line_pre_len = print_source_line_prefixed(wk, lvl, &src_reopened, dloc.line, "%3d | ", dloc.line))) {
+		if (!(line_pre_len = print_source_line_prefixed(
+			      wk, lvl, &src_reopened, dloc.line, CLR(c_blue) "%3d | " CLR(0), dloc.line))) {
 			return;
 		}
 

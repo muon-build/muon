@@ -221,7 +221,7 @@ not_found:
 	return req != requirement_required;
 }
 
-FUNC_IMPL(kernel, subproject, tc_subproject)
+FUNC_IMPL(kernel, subproject, tc_subproject, func_impl_flag_allow_impure_args_except_first)
 {
 	struct args_norm an[] = { { obj_string }, ARG_TYPE_NULL };
 	enum kwargs {

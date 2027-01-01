@@ -17,6 +17,10 @@ enum func_impl_flag {
 	func_impl_flag_extension = 1 << 1,
 	func_impl_flag_throws_error = 1 << 2,
 	func_impl_flag_impure = 1 << 3,
+	func_impl_flag_is_subdir = 1 << 4,
+	func_impl_flag_allow_impure_args = 1 << 4,
+	func_impl_flag_allow_impure_args_except_first = 1 << 5,
+	func_impl_flag_allow_impure_self = 1 << 6,
 };
 
 struct func_impl {

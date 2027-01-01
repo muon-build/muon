@@ -1086,24 +1086,24 @@ az_native_func_dispatch(struct workspace *wk, uint32_t func_idx, obj self, obj *
 	++id;
 	stack_push(&wk->stack, pop_args_ctx, _ctx);
 
-	*res = 0;
-	bool pure = !(native_funcs[func_idx].flags & func_impl_flag_impure);
+	const enum func_impl_flag flags = native_funcs[func_idx].flags;
 
-	if (self
+	*res = 0;
+	bool pure = !(flags & func_impl_flag_impure);
+
+	const bool allow_impure_self = flags & func_impl_flag_allow_impure_self;
+	if (self && !allow_impure_self
 		&& obj_tainted_by_typeinfo(
 			wk, self, &(struct obj_tainted_by_typeinfo_opts){ .allow_tainted_dict_values = true })) {
 		pure = false;
 	}
 
-	bool is_subdir = false;
-	if (!self) {
-		is_subdir = strcmp(native_funcs[func_idx].name, "subdir") == 0;
-		if (is_subdir || strcmp(native_funcs[func_idx].name, "subproject") == 0
-			|| strcmp(native_funcs[func_idx].name, "dependency") == 0) {
-			pop_args_ctx.allow_impure_args_except_first = true;
-		} else if (strcmp(native_funcs[func_idx].name, "p") == 0) {
-			pop_args_ctx.allow_impure_args = true;
-		}
+	bool is_subdir = flags & func_impl_flag_is_subdir;
+
+	if (flags & func_impl_flag_allow_impure_args) {
+		pop_args_ctx.allow_impure_args = true;
+	} else if (flags & func_impl_flag_allow_impure_args_except_first) {
+		pop_args_ctx.allow_impure_args_except_first = true;
 	}
 
 	pop_args_ctx.do_analyze = true;

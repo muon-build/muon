@@ -51,4 +51,6 @@ struct vm_compile_opts {
 };
 bool vm_compile_ast(struct workspace *wk, struct node *n, const struct vm_compile_opts *opts, uint32_t *entry);
 bool vm_compile(struct workspace *wk, const struct source *src, const struct vm_compile_opts *opts, uint32_t *entry);
+
+obj vm_synthesize_closure(struct workspace *wk, const struct typecheck_closure_sig *sig, obj ret);
 #endif

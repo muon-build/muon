@@ -1518,3 +1518,49 @@ bool vm_compile(struct workspace *wk, const struct source *src, const struct vm_
 
 	return vm_compile_ast(wk, n, opts, entry);
 }
+
+obj
+vm_synthesize_closure(struct workspace *wk, const struct typecheck_closure_sig *sig, obj ret)
+{
+	uint32_t nargs = 0, nkwargs = 0;
+	if (sig->an) {
+		for (uint32_t i = 0; sig->an[i].type != ARG_TYPE_NULL; ++i) {
+			++nargs;
+		}
+	}
+
+	if (sig->akw) {
+		for (uint32_t i = 0; sig->akw[i].key; ++i) {
+			++nkwargs;
+		}
+	}
+
+	obj func = make_obj(wk, obj_func);
+	struct obj_func *f = get_obj_func(wk, func);
+	vm_comp_init_func(wk, f, &(struct compiler_call_frame){ 0 }, nargs, nkwargs);
+	f->def = wk->vm.ip - 1;
+	f->entry = wk->vm.code.len;
+	f->return_type = sig->return_type;
+
+	if (sig->an) {
+		for (uint32_t i = 0; sig->an[i].type != ARG_TYPE_NULL; ++i) {
+			f->an[i] = sig->an[i];
+		}
+	}
+
+	if (sig->akw) {
+		for (uint32_t i = 0; sig->akw[i].key; ++i) {
+			f->akw[i] = sig->akw[i];
+		}
+	}
+
+	push_code(wk, op_constant);
+	push_constant(wk, ret);
+	push_code(wk, op_return_end);
+
+	obj closure = make_obj(wk, obj_closure);
+	struct obj_closure *c = get_obj_closure(wk, closure);
+	c->func = f;
+
+	return closure;
+}
