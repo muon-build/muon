@@ -8,7 +8,6 @@
 #include "args.h"
 #include "backend/common_args.h"
 #include "backend/ninja/rules.h"
-#include "backend/output.h"
 #include "buf_size.h"
 #include "error.h"
 #include "lang/object_iterators.h"
@@ -167,7 +166,9 @@ write_compiler_rule(struct workspace *wk, FILE *out, obj rule_args, obj rule_nam
 
 	obj_array_extend(wk, args, toolchain_compiler_debugfile(wk, comp_id, "$out"));
 
-	obj_array_extend(wk, args, toolchain_compiler_output(wk, comp_id, "$out"));
+	if (!toolchain_compiler_per_source_output(wk, comp_id)) {
+		obj_array_extend(wk, args, toolchain_compiler_output(wk, comp_id, "$out"));
+	}
 	obj_array_extend(wk, args, toolchain_compiler_compile_only(wk, comp_id));
 	obj_array_push(wk, args, make_str(wk, "$in"));
 
@@ -365,8 +366,12 @@ ninja_write_rules(FILE *out, struct workspace *wk, struct project *main_proj, bo
 				obj _l, _count;
 				obj_dict_for(wk, tgt->required_compilers, _l, _count) {
 					const struct compiler_language l = { _l };
+					obj comp_id;
+					if (!obj_dict_get_language(wk, proj->toolchains[tgt->machine], l, &comp_id)) {
+						UNREACHABLE;
+					}
 					const uint32_t count = _count;
-					bool specialized_rule = count > 2;
+					bool specialized_rule = count > 2 && !toolchain_compiler_per_source_output(wk, comp_id);
 					bool generic_rule = tgt->pch || !specialized_rule;
 
 					obj specialized_rule_name = 0;

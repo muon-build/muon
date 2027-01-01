@@ -83,6 +83,11 @@ tgt_src_to_output_path(struct workspace *wk,
 	}
 
 	if (ext) {
+		char *p;
+		if ((p = strrchr(res->buf, '.'))) {
+			*p = 0;
+			res->len = p - res->buf;
+		}
 		tstr_push(wk, res, '.');
 		tstr_pushs(wk, res, ext);
 	}

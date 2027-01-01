@@ -157,7 +157,7 @@ struct write_tgt_source_opts {
 	bool use_generic_rule;
 };
 
-static bool
+static void
 write_tgt_source_impl(struct workspace *wk,
 	const struct write_tgt_source_ctx *ctx,
 	struct compiler_language lang,
@@ -165,14 +165,19 @@ write_tgt_source_impl(struct workspace *wk,
 	const struct str *dest_path,
 	const struct write_tgt_source_opts *opts)
 {
-	bool res = false;
 	TracyCZoneAutoS;
 	workspace_scratch_begin(wk);
 
 	/* build rules and args */
 
+	obj comp_id;
+	if (!obj_dict_get_language(wk, ctx->proj->toolchains[ctx->tgt->machine], lang, &comp_id)) {
+		UNREACHABLE;
+	}
+	bool per_source_output = toolchain_compiler_per_source_output(wk, comp_id);
+
 	obj rule_name, specialized_rule;
-	if (opts->use_generic_rule) {
+	if (opts->use_generic_rule || per_source_output) {
 		if (!obj_dict_get_language(wk, ctx->proj->generic_rules[ctx->tgt->machine], lang, &rule_name)) {
 			UNREACHABLE;
 		}
@@ -206,19 +211,22 @@ write_tgt_source_impl(struct workspace *wk,
 	if (!specialized_rule) {
 		obj args;
 		if (!obj_dict_get_language(wk, opts->joined_args, lang, &args)) {
-			// This should be unreachable
-			LOG_E("No compiler defined for language %s", compiler_language_to_s(wk, lang));
-			goto done;
+			UNREACHABLE;
 		}
 
-		fprintf(ctx->out, " ARGS = %s\n", get_cstr(wk, args));
+		fprintf(ctx->out, " ARGS = %s", get_cstr(wk, args));
+
+		if (per_source_output) {
+			obj output = toolchain_compiler_output(wk, comp_id, dest_path->s);
+			obj joined = join_args_ninja(wk, output);
+			fprintf(ctx->out, " %s", get_cstr(wk, joined));
+		}
+
+		fprintf(ctx->out, "\n");
 	}
 
-	res = true;
-done:
 	TracyCZoneAutoE;
 	workspace_scratch_end(wk);
-	return res;
 }
 
 static bool
@@ -254,16 +262,14 @@ write_tgt_source(struct workspace *wk,
 		relativize_build_file_path(wk, &src_path, src);
 	}
 
-	if (!write_tgt_source_impl(wk,
-		    ctx,
-		    lang,
-		    &TSTR_STR(&src_path),
-		    &TSTR_STR(&dest_path),
-		    &(struct write_tgt_source_opts){
-			    .joined_args = ctx->joined_args,
-		    })) {
-		goto done;
-	}
+	write_tgt_source_impl(wk,
+		ctx,
+		lang,
+		&TSTR_STR(&src_path),
+		&TSTR_STR(&dest_path),
+		&(struct write_tgt_source_opts){
+			.joined_args = ctx->joined_args,
+		});
 
 	if (!compiles_to->is_linkable) {
 		obj dest_file = make_obj(wk, obj_file);
@@ -310,17 +316,15 @@ write_pch_source(struct workspace *wk,
 		relativize_build_file_path(wk, &src_path, src);
 	}
 
-	if (!write_tgt_source_impl(wk,
-		    ctx,
-		    lang,
-		    &TSTR_STR(&src_path),
-		    &TSTR_STR(&dest_path),
-		    &(struct write_tgt_source_opts){
-			    .joined_args = ctx->joined_args_pch,
-				.use_generic_rule = true,
-		    })) {
-		goto done;
-	}
+	write_tgt_source_impl(wk,
+		ctx,
+		lang,
+		&TSTR_STR(&src_path),
+		&TSTR_STR(&dest_path),
+		&(struct write_tgt_source_opts){
+			.joined_args = ctx->joined_args_pch,
+			.use_generic_rule = true,
+		});
 
 	res = dest;
 done:

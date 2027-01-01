@@ -660,6 +660,9 @@ toolchain.register_compiler(
         'include_dirafter': [],
         'include_pch': [],
         'include_system': [],
+        'lib': func(c compiler, lib str) -> list[str]
+            return c.handler('linker', 'lib')(c, lib)
+        endfunc,
         'linker_delimiter': [],
         'linker_passthrough': return_args,
         'lto_compile': [],
@@ -669,6 +672,7 @@ toolchain.register_compiler(
         'optimization': [],
         'output': [],
         'pch_ext': [],
+        'per_source_output': false,
         'permissive': [],
         'pgo': [],
         'pic': [],
@@ -1391,16 +1395,7 @@ toolchain.register_compiler(
         endfunc,
         'compile_only': ['--ccode'],
         'output': func(_c compiler, s str) -> list[str]
-            # valac --ccode generates .c file with basename of input
-            # Use -d to specify output directory
-            parts = s.split('/')
-            if parts.length() > 1
-                # Output path has directory component (e.g., hello.p/hello.vala.c)
-                # Extract directory and use -d
-                return ['-d', parts[0]]
-            else
-                return []
-            endif
+            return ['-d', fs.parent(s)]
         endfunc,
         'debug': toolchain.handler('compiler', 'posix', 'debug'),
         'define': toolchain.handler('compiler', 'posix', 'define'),
@@ -1410,6 +1405,9 @@ toolchain.register_compiler(
         'include_system': func(_c compiler, s str) -> list[str]
             return ['--vapidir', s]
         endfunc,
+        'lib': func(_c compiler, lib str) -> list[str]
+            return ['--pkg', lib]
+        endfunc,
         'object_ext': ['.o'],
         'define': func(_c compiler, s str) -> list[str]
             return ['-D', s]
@@ -1417,7 +1415,20 @@ toolchain.register_compiler(
         'optimization': func(_c compiler, _lvl str) -> list[str]
             return []
         endfunc,
+        'per_source_output': true,
         'do_linker_passthrough': true,
         'linker_passthrough': toolchain.handler('compiler', 'posix', 'linker_passthrough'),
+        'to_native': func(_c compiler, args list[str]) -> list[str]
+            res = []
+            foreach arg : args
+                # This is a hack.
+                if arg != '-I' and arg.startswith('-I')
+                    continue
+                endif
+
+                res += arg
+            endforeach
+            return res
+        endfunc,
     },
 )

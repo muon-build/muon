@@ -121,8 +121,8 @@ enum compiler_visibility_type {
 	_(color_output, compiler, TOOLCHAIN_PARAMS_1s)             \
 	_(compile_only, compiler, TOOLCHAIN_PARAMS_0)              \
 	_(coverage, compiler, TOOLCHAIN_PARAMS_0)                  \
-	_(cpp_exception_handling, compiler, TOOLCHAIN_PARAMS_1s)   \
 	_(cpp_disable_rtti, compiler, TOOLCHAIN_PARAMS_0)          \
+	_(cpp_exception_handling, compiler, TOOLCHAIN_PARAMS_1s)   \
 	_(crt, compiler, TOOLCHAIN_PARAMS_1s1b)                    \
 	_(debug, compiler, TOOLCHAIN_PARAMS_0)                     \
 	_(debugfile, compiler, TOOLCHAIN_PARAMS_1s)                \
@@ -138,6 +138,7 @@ enum compiler_visibility_type {
 	_(include_dirafter, compiler, TOOLCHAIN_PARAMS_1s)         \
 	_(include_pch, compiler, TOOLCHAIN_PARAMS_1s)              \
 	_(include_system, compiler, TOOLCHAIN_PARAMS_1s)           \
+	_(lib, compiler, TOOLCHAIN_PARAMS_1s)                      \
 	_(linker_delimiter, compiler, TOOLCHAIN_PARAMS_0)          \
 	_(linker_passthrough, compiler, TOOLCHAIN_PARAMS_ns)       \
 	_(lto_compile, compiler, TOOLCHAIN_PARAMS_1n)              \
@@ -147,6 +148,7 @@ enum compiler_visibility_type {
 	_(optimization, compiler, TOOLCHAIN_PARAMS_1i)             \
 	_(output, compiler, TOOLCHAIN_PARAMS_1s)                   \
 	_(pch_ext, compiler, TOOLCHAIN_PARAMS_0)                   \
+	_(per_source_output, compiler, TOOLCHAIN_PARAMS_0rb)       \
 	_(permissive, compiler, TOOLCHAIN_PARAMS_0)                \
 	_(pgo, compiler, TOOLCHAIN_PARAMS_1i)                      \
 	_(pic, compiler, TOOLCHAIN_PARAMS_0)                       \

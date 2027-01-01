@@ -1284,12 +1284,17 @@ toolchain_handler_info_init(struct workspace *wk)
 	doc(include_dirafter, compiler, .desc = "`-idirafter`");
 	doc(include_pch, compiler, .desc = "");
 	doc(include_system, compiler, .desc = "`-isystem`");
+	doc(lib, compiler, .desc = "`-l`, defaults to calling the linkers lib handler");
 	doc(linker_delimiter, compiler, .desc = "`/link`");
 	doc(linker_passthrough, compiler, .desc = "Handles properly using `-Wl,` to pass arguments to the linker.");
 	doc(object_ext, compiler, .desc = "e.g. `.o` or `.obj`");
 	doc(optimization, compiler, .desc = "", .enum_arg = "enum compiler_optimization_lvl");
 	doc(output, compiler, .desc = "`-o`");
 	doc(pch_ext, compiler, .desc = "");
+	doc(per_source_output,
+		compiler,
+		.desc = "Process each source file individually "
+			"(instead of creating a generic rule using ${out}).");
 	doc(permissive, compiler, .desc = "`-fpermissive`");
 	doc(pgo, compiler, .desc = "", .enum_arg = "enum compiler_pgo_stage");
 	doc(pic, compiler, .desc = "`-fPIC`");
